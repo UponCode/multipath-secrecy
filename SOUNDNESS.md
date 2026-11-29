@@ -1,0 +1,416 @@
+# Soundness and scope
+
+This document states what the Lean development establishes, under which model, and what it does
+not establish. It is written for a reader who wants to check each claim against the source.
+Theorem names are given as `Module.theorem`, where `Module` is the file `proofs/Module.lean`.
+Most modules declare their contents in the namespace `Retry.<Module>` (for example the full name
+of `Carry.pilot3_carry` is `Retry.Carry.pilot3_carry`); `Multipath`, `Necessity` and `Toeplitz`
+use their own names as namespaces. Every module header has the sections "What is proved", an
+account of the model or assumptions, and "What is not here"; where this document and a module
+header differ, the header and the Lean statement are authoritative.
+
+No external audit of the proofs, the model or the code has been performed.
+
+## 1. What is machine-checked, and the trusted base
+
+What is checked is that each stated theorem follows from the definitions. The check consists of
+four parts, all run by `bash scripts/check.sh`.
+
+1. The Lean 4.36.0 kernel accepts every module, built with `warningAsError = true`.
+2. The audit in `proofs/Audit.lean` collects, for every declaration of the 65 project modules
+   (auxiliary declarations included), the axioms it depends on, and fails if any is outside
+   `propext`, `Classical.choice`, `Quot.sound`. An unfinished proof appears as `sorryAx` and
+   `native_decide` as `Lean.ofReduceBool`, so both are rejected; so is any custom `axiom`. The
+   module list of the audit is the same as in `lakefile.toml`.
+3. Every public theorem of those modules is exported with all its dependencies by `leanexport`
+   and re-checked by the independent kernel `nanoda`, with the same three axioms permitted and
+   any other axiom a hard error. The names are passed in chunks; the script compares the number
+   of checked names with the number of public theorems and fails on a mismatch. Private lemmas
+   are not exported by name; they are checked as dependencies of the public theorems that use
+   them. If `nanoda_bin` is not found in the toolchain the script exits with code 2 and the
+   check is incomplete.
+4. Bench steps (section 6), which do not bear on the proofs.
+
+In the last complete run the axiom audit covered 10 222 declarations and nanoda re-checked
+3 564 of 3 564 public theorems.
+
+The trusted base is therefore: the Lean kernel or, independently, the nanoda kernel; the three
+axioms above; the Lean elaborator only insofar as it produced the terms that the kernels check;
+and the statements themselves. The last item is the important one. A kernel checks that a proof
+proves its statement. It does not check that the definitions of the games describe the intended
+adversary, that the hypotheses of a theorem are the right ones, or that a docstring describes
+the statement. Those are matters of reading, and the rest of this document is a guide to that
+reading. Docstrings are written to match the statements, but they are not checked.
+
+No Mathlib is used. Probabilities are never divided: every probabilistic statement is an
+inequality or equality between natural numbers that count outcomes over finite lists (section
+2.4).
+
+## 2. The model
+
+### 2.1 Parties and material
+
+Two devices, a sender (Alice) and a receiver (Bob), start a session from a preloaded shared
+secret: a data-hash key, a round-hash key and `p` round masks, all uniform, independent and
+unknown to the adversary. Loading this secret is outside the model. Both hashes are Toeplitz
+hashes; `Toeplitz.exact_xu` shows that the family is exactly XOR-universal.
+
+A round (attempt) is started by Alice under a mask. She draws a fresh uniform round value,
+computes its tag with the round hash under the mask, and splits the value and the tag into
+`m + 1` XOR shares each, with fresh uniform masks; route `j` carries the `j`-th value share and the
+`j`-th tag share. Bob adds the shares, checks the tag and, if it matches, keeps the parts of the
+value: a data key (a pad for one block and a data-tag mask), a confirmation string that he returns
+to Alice, and two new round masks. Alice keeps the same parts only when the string she receives
+matches. A data block is sealed under one unused data key: one-time pad plus a Wegman-Carter tag
+under the data hash. Data travel in one direction, from Alice to Bob.
+
+A session may end with a rollover: Alice names unused data keys, seals a ticket block naming
+them, the secret of the next session and a receipt are cut from their pads, and the next session
+starts from that secret.
+
+### 2.2 The adversary
+
+The adversary is a strategy: a finite tree whose nodes are steps of the game and whose branches
+are what the step reveals. It is computationally unbounded in the sense that the tree is an
+arbitrary function of everything revealed so far. It has no randomness of its own; a randomized
+adversary is a mixture of trees, and extending a bound that holds for every tree to such a
+mixture is an averaging argument that is not formalized.
+
+The steps available in the main game family (`Veil.VPlan`, played in `Veil.veilX`,
+`Carry.carryGame` and their descendants) are:
+
+* ask Alice to start an attempt under a named mask, naming at the same time a set of routes to
+  read; if the start takes place, the strategy at once receives the value shares and tag shares on
+  those routes, and in either case it learns whether the start took place;
+* deliver an attempt to Bob, choosing for every route, read or not, a shift or a whole
+  replacement of the value share and of the tag share, and a rule that fixes what to bring Alice
+  given Bob's answer; it learns whether Bob accepted and his string;
+* compose and deliver a round of its own (`solo`);
+* bring Alice an answer before Bob has processed the attempt (`early`);
+* let Alice process a delivered answer (`confirm`);
+* restart Alice or Bob between steps;
+* ask Alice to seal any block of the stream under any data key; it receives the data frame, or
+  the zero packet if no frame was produced;
+* deliver any data packet to Bob, including its own; it learns the outcome of the tag check.
+
+Attempts may be delivered in any order, any number of steps after their sending, or never.
+
+Later game families extend this. In `Late.veilL` and `LateAcc.veilA` a string brought to Alice
+after Bob's answer, chosen from everything seen by then, is one comparison per attempt; in
+`Settle.veilF` and `Known.veilK` a wrong late string closes Alice's wait as the device does, and an
+adversary that knows Alice's string need not name it at delivery. In `Routes.XPlan` the
+adversary reads the routes of an attempt one at a time, choosing the next by what it has read.
+`Recall.record` and `Joint.recordX` write what was read into the log, so that later steps and later
+sessions can use it. `Joint.veilJ` combines the three extensions in one game; when the
+continuation after a stop and the payoff after a matched late answer read neither the rest of
+the strategy nor the attempts in flight (`Routes.Flat`), its count equals the count of
+`Known.veilK` for a translated ordinary strategy that reads the first routes in a row
+(`Joint.joint_exact`).
+
+### 2.3 Budgets
+
+The strategy type carries three indices that bound the steps on every path: `e` the sendings that
+take place, `r` the deliveries of attempts in flight plus the rounds of the adversary's own, `q`
+the steps `early` (which in the late-answer games also carry late answers). A step costs its
+unit even when no check or comparison follows. Refused starts, deliveries without an attempt in
+flight, `confirm` steps, restarts, sealing of blocks and deliveries of data packets cost nothing:
+their number is unbounded. `e` does not enter any bound. `p` is the number of shared masks at the
+start of the session; it enters only the late-answer term `p + 3r`. In the chain theorems each
+session has its own `r`, `q`, `p`.
+
+### 2.4 Probabilities as counts
+
+A game's count for a strategy is the number of variants of the parties' randomness (hash keys,
+masks, round values, splitting masks, and in the explicit comparison games the fresh strings)
+for which the verdict is "yes"; a repeated element of a list acts as a weight. A bound has the
+form
+
+    2^(w+1) · count₀ ≤ 2^(w+1) · count₁ + β · (number of all variants)
+
+so that, dividing by the number of variants, the probability of "yes" in world 0 exceeds that in
+world 1 by at most `β / 2^(w+1)`. The number of all variants is itself a theorem (for example
+`Carry.carry_total`), and the passage from the per-variant count to this form is proved
+(`Carry.carry_fraction`), not done by hand. In the chain theorems the same form is packaged as
+`Rollover.SecTilt` (two worlds, one-sided) and `ChainBad.SecBound` (one game, upper bound), where
+`N` bounds the count of each game at each secret.
+
+The profile `IC-PILOT-3` has 1024-byte blocks and 64-bit tags, masks and confirmation strings
+(`w + 1 = 64`); `IC-PILOT-4` is the same with two routes; `IC-PILOT-5` has 128-bit tags. Theorems
+named `pilot3_…` are the instances with `s = 1023`, `w = 63`, and only they have `2^64` in the
+statement.
+
+### 2.5 The distinguisher
+
+In the secrecy statements the two worlds differ only in the data stream (or, for key supply, in
+what a request for a spare block returns). The verdict at a leaf of the strategy is a fixed test
+`T` on the log of the game, taken without the round observations, and the strategy may also
+announce a bit at its last step (`Conceal.say`), which the test reads; since the announcement is
+any function of what the strategy received, this covers what it read in flight. The log contains
+every data frame emitted, every outcome of a data check, and for each delivered attempt Bob's
+answer, his string and whether Alice received the confirmation. The two streams must have the same
+shape (equal numbers of blocks suffice); `Conceal.shape_needed` shows that this cannot be dropped.
+
+## 3. Results
+
+Each item lists the bound and the hypotheses that the statement carries. "Two-sided" means that the
+statement contains both inequalities.
+
+### 3.1 One round, passive adversary
+
+* `Multipath.partial_view_perfect_secrecy`: for a split of a key of any length into `m + 1`
+  packets with `m` uniform masks, an observation of any set of at most `m` routes is produced by
+  the same number of mask tuples for any two keys. This is perfect secrecy in counting form.
+  Hypotheses: the adversary is passive, the set of routes is fixed for the round. The exact count
+  is `Multipath.mask_count_exact`; `Multipath.combine_split` is correctness;
+  `Multipath.all_tapped_mask_count` shows that with all routes observed the observation
+  determines the key.
+* `Necessity.all_tapped_cannot_grow`: for any protocol over `c` routes with independent private
+  coins, if every route is observed by a passive adversary and the parties always agree on a key
+  perfectly secret with respect to what is observed (zero tolerance in the counting form of
+  `PublicKeyGrowth.SecretWithin`), the key is no longer than the shared
+  secret. `Necessity.all_tapped_approximate_bound` is the version with tolerance.
+  `Necessity.closed_channel_escapes` shows that with one closed route a 1-bit key from a 0-bit
+  secret exists. `Necessity.deterministic_split_leaks`: if the packets are a function of the key
+  alone and Bob recovers the key, any two distinct keys are separated by observing one route.
+
+### 3.2 One session, active adversary reading in flight
+
+* `Veil.toeplitz_veil`: the fraction of variants in which the receiver outputs records that are
+  not a prefix of the stream, or a bad outcome of the game occurs, or an early answer matches
+  Alice's string, is at most `r/2^v + 4r·(2^-(8(s+1)+v+c+2(w+1)) + 2^-(w+1)) + q/2^c`, for a
+  record stream satisfying the format condition `Fits` and a strategy that reads at most `m`
+  routes in every sending (`VPlan.Incomplete`). For the parameters of `IC-PILOT-3` the docstring
+  gives the arithmetic `5r/2^64 + r/2^8446 + q/2^64`; there is no separate instance theorem.
+* `Veil.flight_view_secrecy`: what is read of one attempt on at most `m` routes, without edits,
+  does not depend on the round value, even for an adversary that knows the hash key and mask.
+* `Veil.read_publishes`: in a specific run with reading in flight and no edits, the one record is
+  delivered exactly in every variant and no bad outcome occurs. This is correctness for that run,
+  not a general liveness statement.
+* `Carry.toeplitz_fraction`: in the game stopped at the two events (an early answer matches; Bob
+  accepts a round of the adversary's own), the fraction of "the test said yes, or an early answer
+  matched" for one stream is at most that for another stream of the same shape plus
+  `(9r + q)/2^(w+1)`. The statement is one-sided; its hypotheses are symmetric in the two
+  streams, so it also applies with the streams exchanged.
+* `Carry.pilot3_carry`: in the game with a continuation, the fractions of "yes" for two streams of
+  the same shape differ by at most `(19r + 3q)/2^64`, two-sided. Hypotheses: `P.Incomplete`;
+  the continuations after the two events are arbitrary, one per world, subject only to
+  `Carry.Bounded` (count at most `M` times the remaining variants, with `M` equiprobable fresh
+  outcomes). `Carry.pilot4_carry` and `Carry.pilot5_carry` are the profiles with two routes and with
+  `2^128`.
+* `Agree.pilot3_agree`: the fraction of variants that end with both copies of some data key
+  present and different, or with a matched early answer, is at most `(5r + q)/2^64`.
+
+### 3.3 Keys handed to another cipher
+
+The bench may leave a data key unused for data and hand it to another cipher. The real world shows
+the strategy the pad of the key.
+
+* `Carry.pilot3_keys`: the world of an all-zero stream, whose every data frame shows the pad, and
+  the world of any stream of the same length differ by at most `(19r + 3q)/2^64`, two-sided, for
+  each stream separately.
+* `Supply.pilot3_key`, `Supply.pilot3_many`: one data key, or a list fixed before the game, shown
+  after all steps of the strategy, against uniform strings: `(19r + 3q)/2^64`, independent of the
+  length of the list.
+* `Supply.pilot3_spare`: the strategy requests spare blocks under keys of its choice at any time
+  and continues; the real world against the average over uniform spare blocks:
+  `(19r + 3q)/2^64`, two-sided. `Ask.pilot3_ask`: the same against an explicit game in which the
+  `k`-th request consumes the `k`-th of `t` fresh uniform strings, under `Ask.Once` (each spare
+  block at most once on every path, a request that returned nothing included, and no block beyond
+  them). In the explicit game the strategy receives the string together with its tag under the
+  tag mask of the real key (the bench hands out no tag; the model shows the distinguisher more),
+  and the game is not free of the key: Alice's record of the sealed text is the string shifted by
+  the pad, and Bob's copy of the key stays in the state.
+* `Fresh.pilot3_joint_spare`, `Fresh.pilot3_joint_ask`: the same two comparisons for the last
+  session of the joint game (section 3.5), with `(19r + 3q + 4(p + 3r))/2^64`, two-sided; the
+  explicit version needs `Fresh.FreeX`.
+
+### 3.4 Chains of sessions without late answers
+
+* `Rollover.pilot3_rollover`: two sessions with a rollover by ticket and receipt; the fraction of
+  "yes" in one world is at most that in the other plus `(60r + 10q + 19r₂ + 3q₂ + 1)/2^64`, where
+  `r, q` bound the first session and `r₂, q₂` the second. One-sided. The instance fixes three
+  named data keys, eight masks in the next session, a 192-bit receipt mask and at most eight
+  guesses of the receipt; the one in the numerator covers the guessed receipt.
+* `Rollover.sessions_tilt`: for every chain of type `Rollover.Sessions`, of any length, the same
+  one-sided form with `β` the sum of `19r + 3q` for the last session and `60r + 10q + γ` for every
+  session with a rollover. The chain type carries the hypotheses: streams of the same shape, the
+  ticket marks, the layout of the cut, `Incomplete` and the strategy annotation of each session,
+  and a common number of sessions, routes, masks, count bound and bound for all chains that
+  follow one session under different logs and receipt values.
+* `ChainBad.chain_bad`: for every chain of type `ChainBad.BadChain`, the fraction of variants in
+  which some session has a bad outcome is at most `β/2^(w+1)` with `β` the sum of `11r + 2q`
+  (last) and `60r + 10q + γ` (each rollover). A bad outcome is: Bob accepted a round composed by
+  the adversary; Bob accepted a data packet (ticket and grant included) that Alice did not seal
+  under that key; an early answer matched; the two copies of some key diverged; and in a rolling
+  session, the receipt was named before it was issued while Alice holds the named keys.
+  `ChainBad.pilot3_chain_bad` gives `(60r + 10q + 11r₂ + 2q₂ + 1)/2^64` for two sessions.
+* `Spare.spare_chain`, `Handout.made_spare_chain`: key supply along such chains, against the
+  average over values of the spare blocks that are not tickets.
+
+### 3.5 The joint adversary
+
+`Joint.veilJ` is one game in which the adversary chooses routes one by one by what it has read,
+brings late answers and records what it read. Common hypotheses of its session theorems
+(`Mark.wait_joint_carry_sec`, `Mark.wait_joint_last_bad`, `Mark.wait_joint_made`,
+`Mark.wait_joint_made_bad`, `JointChain.wait_joint_roll`): `XPlan.Incomplete` (at most `m` of `m + 1`
+routes read in every sending; the type does not ensure it, and `Joint.readAll_not_incomplete`
+exhibits a strategy outside it); `Joint.XTame` (no step `confirm i` after a step `early i`);
+payoffs bounded (`Carry.Bounded`); continuations after a stop and payoffs after a matched late
+answer read neither the rest of the strategy nor the attempts in flight (`Routes.Flat`); in
+rolling sessions the conditions of the rollover step on the streams, ticket marks, layout and
+strategy (no block requested beyond the stream, no delivery under the reserved numbers).
+`Joint.recordX_admissible` shows that adding the record of what was read preserves all these
+conditions on the strategy.
+
+* `JointChain.joint_sessions_both`: for every chain of type `JointChain.JointSessions`, with links
+  of three kinds (last session; rollover in which the device composes the blocks; rollover by a
+  ticket in the stream), the fractions of "yes" in the two worlds differ by at most `β/2^(w+1)`,
+  two-sided, with `β` the sum of `19r + 3q + 4(p + 3r)` for the last session and
+  `60r + 10q + γ + 4(p + 3r)` for each rolling session. `JointChain.joint_sessions` is the
+  one-sided statement; `JointChain.joint_sessions_swap` shows that a chain with the worlds
+  exchanged is again a chain.
+* `JointChain.joint_chain_bad`: for every chain of type `JointChain.JointBadChain`, the bad outcome
+  anywhere in the chain is at most `β/2^(w+1)`, with `11r + 2q + 2(p + 3r)` for the last session
+  and `60r + 10q + γ + 2(p + 3r)` for each rolling session. After a matched late answer the game
+  pays a parameter `D` within its bound (in the last session, at most the number of remaining
+  variants); a matched late answer is counted as bad only to the extent that `D` counts it.
+* `JointChain.joint_spare_chain`: key supply in a chain of type `JointChain.JointSpare`: the world
+  in which the spare blocks are zero, so that the supplied keys are shown, against the average
+  over a list of valid tuples (no tickets in rolling sessions, any values in the last), with the
+  bound of `joint_sessions_both`, two-sided. `JointChain.joint_spare_mixed` admits a list that
+  also contains tuples with tickets and adds their share to the bound as it is.
+* `JointChain.joint_sessions_three`: the chain type is not empty; three `IC-PILOT-3` sessions on
+  three routes, eight masks each, with links of all three kinds and `β = 98`. In this example
+  the streams are empty and the strategies have no steps, so no rollover takes place.
+
+The term `p + 3r` comes from `Late.late_hit_init` and `LateAcc.acc_hit_init`: the share of
+variants in which a late answer matches is at most `(p + 3r)/2^c` per kind of late answer; for an
+accepted attempt this bounds the joint event "accepted and matched", not a conditional
+probability.
+
+## 4. Assumptions that are not theorems
+
+### 4.1 Conditions on the site
+
+* Route observation. In every attempt the adversary observes at most `m` of the `m + 1` routes.
+  Which routes a single observer or a coalition can see is a fact about the site. The model fixes
+  the reading at the moment of sending; a route read later, after the attempt was sent and by
+  what happened since, is a site condition, not a move of the model.
+* Edits on unread routes are shifts or whole replacements. Where an attacker can overwrite part
+  of a frame on a route it does not read, Bob's answer may reveal bits of the round, and such a
+  route has to be counted as read.
+* Randomness. All secret randomness is uniform, independent and unknown to the adversary. The
+  bench draws it from the operating system or from a pre-collected pool; whether the source has
+  these properties is evidence the site provides.
+* One-time material. Each mask and data key is used at most once per device. The model's devices
+  never go back; a store restored from an older copy, or a second running copy, is outside the
+  model. The bench imitates a monotonic counter with an anchor file, which a joint restore
+  defeats.
+* Budgets. `r` and `q` are indices of the model strategy. They are bounded by provisioned limits
+  only if the device counts every complete round set given to Bob and every answer given to Alice
+  out of turn, whether or not a check follows (strict counting on the bench). That this counting
+  bounds the indices is an argument with tests, not a theorem.
+* Provisioning and keys at rest. The preloaded secret, and any reserve of keys made at
+  provisioning, are produced unobserved. The model has no adversary that reads a store.
+* Local outputs. Reports printed on a device (file length, SHA-256 of the file) and, in sessions
+  with status frames, the receiver's unauthenticated publication count are not observations of the
+  model; the count shows record boundaries.
+
+### 4.2 What the strategy types forbid without a hypothesis
+
+These restrictions are part of the definitions (`Veil.VPlan`, `Routes.XPlan`) and appear in no
+hypothesis of a theorem.
+
+* The set of routes read for an attempt is named at sending (in `XPlan`, the number of reads is
+  named before the first read, and the routes are chosen one by one); no route is read after
+  sending, and reading cannot stop early depending on what was read.
+* A route is read whole: value share and tag share together.
+* An edit is a shift or a replacement by a value the adversary names; part of a packet cannot be
+  replaced while the rest is kept, and an unread packet of another attempt cannot be inserted.
+* All `m + 1` routes of an attempt are delivered in one step, and the mask number at delivery is
+  the number at sending.
+* In `VPlan` the string brought to Alice is fixed no later than Bob's answer; the late-answer games
+  lift this for one comparison per attempt.
+* Restarts happen between steps, never in the middle of a device step.
+* Time, frame sizes and incomplete sets of frames are not steps of the game.
+* The strategy has no randomness of its own.
+
+## 5. What is not proved, and known limits
+
+* No theorem is a statement about the bench programs.
+* Chains of the joint game have no profile-form theorem: there is no `pilot3_…` instance for
+  chains, and the numbers are added over the links.
+* For chains, the comparison world for supplied keys is an average over value tuples. There is no
+  explicit game for chains; an explicit game exists for one session (`Ask.pilot3_ask`,
+  `Fresh.pilot3_joint_ask`) and for two sessions (`FreshTwo.pilot3_spare_ask`,
+  `JointTwo.pilot3_joint_two_ask`, the latter with values on all blocks and a share of tickets at
+  most `2^-64`).
+* Open question. Whether, for the strategies of the model, there is a game with a string that does
+  not depend on the key, for the comparison with tuples without tickets, is not decided. The
+  example on a two-bit block, in one session of the game `Carry.veilG`, shows two things.
+  `JointChain.spy2_plain_not_fresh`: for the strategy `spyKey2`, which reads the only route and so
+  violates the reading condition (`JointChain.spy2_reads`), the identity of the form
+  `Ask.ask_sum` fails for the subset `{0, 1, 2}` of values: the average of the explicit game over
+  any non-empty list of strings differs from the average over the subset. This refutes the
+  identity for a subset as a statement about all strategies with `Ask.Once`.
+  `JointChain.quiet2_plain_fresh`: for the strategy `quietKey2`, which does not read the route, the
+  identity holds for any list of values. Other strategies are not enumerated. In the example the
+  dependence on the key is visible to `spyKey2` because it reads the pad; whether it is visible
+  to strategies of the model in another way (through the receiver, which opens a delivered packet
+  with its own copy, and through the rollover rule, which reads the history) has not been
+  investigated. The example says nothing about an approximate comparison.
+* There is no explicit comparison sum with values on all blocks for three or more sessions;
+  `JointChain.joint_spare_mixed` adds the share of tuples with tickets as it is.
+* Payoffs after a matched late answer, and continuations after a stopping event, are bounded
+  parameters. The devices after such an event are not modelled; that their behaviour is a
+  bounded continuation is a reading of the definition. A bad-outcome bound is not a statement
+  that both sides hold a supplied key: an adversary can leave a key with one side only.
+* `Joint.XTame` is wider than its justification, and there is no lemma that reduces an arbitrary
+  strategy to that form. `Routes.Flat` is not removed. There is no lemma that every ordinary
+  strategy is an `XPlan` strategy with the same count; for ordinary strategies the earlier
+  theorems remain.
+* When the adversary does not know Alice's string, a late string is compared only if nothing was
+  named at delivery. That naming one string and bringing another is not a behaviour of the line
+  in front of the device is an argument, not a theorem.
+* The adversary's memory is a record in the log written by its own strategy. The next session
+  receives the log after the rollover without the round observations and sees what was read only
+  through such records. Four outcomes of steps are not written to the log; that the next session
+  can compute them is a reading, not a lemma.
+* The ticket text depends on the run, while the streams of the model are fixed before the game.
+  The model reads a run as streams that hold every possible ticket block, with a strategy that
+  requests the right one; `Adaptive.device_eq` and `Compose.compose_eq` prove that a device that
+  composes these blocks itself gives the same counts. That the strategy can compute the bench rule
+  "hand out the smallest unused key" is an argument, not checked in Lean.
+* In the model both sides of a rollover use one secret; the receipt's comparison of the two
+  secrets on the bench is not part of the theorem.
+* The bounds are sums and are not tight. In a rolling session the coefficients include the
+  replacement of the next secret by a uniform one; in the last session overlapping events are
+  added.
+* Not covered at all: data in both directions within a session, cancellation of a rollover,
+  availability (an active adversary can always stop a session), a general liveness theorem,
+  timing and frame-size leakage, the profiles `IC-PILOT-1` and `-2` against reading in flight,
+  and whatever another cipher does with a supplied key.
+
+## 6. Relation of the bench to the model
+
+The bench (`pilot/`) consists of a Python endpoint and a two-process harness over three
+transports, a JavaScript implementation written from `pilot/SPEC.md` and the vector files, and
+tests. Its relation to the model is by vectors and tests, not by proof.
+
+* Reference bytes. `pilot/Vectors.lean` evaluates the Lean definitions of the wire profiles and
+  prints frames, tags, the rollover cut and the receipt. `scripts/check.sh` compares this output
+  with the stored `pilot/vectors*.json` files and with the Python code (127 tests in
+  `pilot/test_pilot.py`). This establishes agreement on the listed inputs.
+* Scenarios. `pilot/test_link.py` (57 tests) runs two processes over TCP, UDP and a spool directory
+  and replays loss, change and reordering of frames, late confirmations, restarts, limits,
+  restored stores, key supply and rollover. This establishes that the programs behave as the
+  rules say in those scenarios.
+* Interoperability. `pilot/test_interop.py` runs the Python endpoint against the JavaScript
+  implementation; it needs Node.js and is not part of `check.sh`. The JavaScript implementation
+  keeps its stores in memory, so storage, restarts and anchors are not checked by it.
+* Classification. `pilot/TRANSITIONS.md` lists every transition of the game and every device
+  action and marks each as a theorem of the model, an engineering rule with a test, or open.
+
+What the tests do not establish: that the programs implement the model on all inputs; durability
+of one-time use under power loss, restore or cloning on real storage; the quality of a randomness
+source; timing behaviour; or any property of the bench as a product.

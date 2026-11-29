@@ -1,0 +1,215 @@
+name = "multipathSecrecy"
+srcDir = "proofs"
+version = "0.1.0"
+defaultTargets = [
+  "IdealCrypto", "WegmanCarter", "PublicKeyGrowth", "Multipath", "Necessity", "Counting",
+  "AuthenticatedRound", "KeyGrowth", "KeyUse", "Pairing", "PublicDiscussion", "PublicUse",
+  "Bootstrap", "Confirmation", "ConfirmUse", "TotalBounds", "Reveal", "RevealConfirm", "Interleave",
+  "PacketLoss", "Threshold", "Retry", "RetryData", "Resume", "Fidelity", "Devices",
+  "PilotWire", "Toeplitz", "Records", "Defer", "Publish", "LateAck", "Probe", "Await", "Veil", "Conceal", "Frames",
+  "Carry", "Supply", "Agree", "Stage", "Chain", "Transfer", "Rule", "Ticket",
+  "Rollover", "ChainBad", "Adaptive", "Compose", "Spare", "Handout", "Recall", "Late",
+  "LateAcc", "Routes", "Settle", "Known", "Joint", "Mark", "Ask", "Fresh", "FreshTwo", "FreshMade", "JointTwo", "JointChain",
+  "Audit"
+]
+
+[leanOptions]
+warningAsError = true
+
+[[lean_lib]]
+name = "IdealCrypto"
+
+[[lean_lib]]
+name = "WegmanCarter"
+
+[[lean_lib]]
+name = "PublicKeyGrowth"
+
+[[lean_lib]]
+name = "Multipath"
+
+[[lean_lib]]
+name = "Necessity"
+
+[[lean_lib]]
+name = "Counting"
+
+[[lean_lib]]
+name = "AuthenticatedRound"
+
+[[lean_lib]]
+name = "KeyGrowth"
+
+[[lean_lib]]
+name = "KeyUse"
+
+[[lean_lib]]
+name = "Pairing"
+
+[[lean_lib]]
+name = "PublicDiscussion"
+
+[[lean_lib]]
+name = "PublicUse"
+
+[[lean_lib]]
+name = "Bootstrap"
+
+[[lean_lib]]
+name = "Confirmation"
+
+[[lean_lib]]
+name = "ConfirmUse"
+
+[[lean_lib]]
+name = "TotalBounds"
+
+[[lean_lib]]
+name = "Reveal"
+
+[[lean_lib]]
+name = "RevealConfirm"
+
+[[lean_lib]]
+name = "Interleave"
+
+[[lean_lib]]
+name = "PacketLoss"
+
+[[lean_lib]]
+name = "Threshold"
+
+[[lean_lib]]
+name = "Retry"
+
+[[lean_lib]]
+name = "RetryData"
+
+[[lean_lib]]
+name = "Resume"
+
+[[lean_lib]]
+name = "Fidelity"
+
+[[lean_lib]]
+name = "Devices"
+
+[[lean_lib]]
+name = "PilotWire"
+
+[[lean_lib]]
+name = "Toeplitz"
+
+[[lean_lib]]
+name = "Records"
+
+[[lean_lib]]
+name = "Defer"
+
+[[lean_lib]]
+name = "Publish"
+
+[[lean_lib]]
+name = "LateAck"
+
+[[lean_lib]]
+name = "Probe"
+
+[[lean_lib]]
+name = "Await"
+
+[[lean_lib]]
+name = "Veil"
+
+[[lean_lib]]
+name = "Conceal"
+
+[[lean_lib]]
+name = "Frames"
+
+[[lean_lib]]
+name = "Carry"
+
+[[lean_lib]]
+name = "Supply"
+
+[[lean_lib]]
+name = "Agree"
+
+[[lean_lib]]
+name = "Stage"
+
+[[lean_lib]]
+name = "Chain"
+
+[[lean_lib]]
+name = "Transfer"
+
+[[lean_lib]]
+name = "Rule"
+
+[[lean_lib]]
+name = "Ticket"
+
+[[lean_lib]]
+name = "Rollover"
+
+[[lean_lib]]
+name = "ChainBad"
+
+[[lean_lib]]
+name = "Adaptive"
+
+[[lean_lib]]
+name = "Compose"
+
+[[lean_lib]]
+name = "Spare"
+
+[[lean_lib]]
+name = "Handout"
+
+[[lean_lib]]
+name = "Recall"
+
+[[lean_lib]]
+name = "Late"
+
+[[lean_lib]]
+name = "LateAcc"
+
+[[lean_lib]]
+name = "Routes"
+
+[[lean_lib]]
+name = "Settle"
+
+[[lean_lib]]
+name = "Known"
+
+[[lean_lib]]
+name = "Joint"
+
+[[lean_lib]]
+name = "Mark"
+
+[[lean_lib]]
+name = "Ask"
+
+[[lean_lib]]
+name = "Fresh"
+
+[[lean_lib]]
+name = "FreshTwo"
+
+[[lean_lib]]
+name = "FreshMade"
+
+[[lean_lib]]
+name = "JointTwo"
+
+[[lean_lib]]
+name = "JointChain"
+
+[[lean_lib]]
+name = "Audit"

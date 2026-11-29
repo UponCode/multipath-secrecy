@@ -1,0 +1,142 @@
+# Multipath Secrecy
+
+Machine-checked proofs, in Lean 4, about a protocol by which two devices agree on one-time keys
+over several routes and use them to send data, with information-theoretic bounds that hold
+against a computationally unbounded adversary under the assumptions of the model: the devices
+share a preloaded secret; their secret randomness is uniform, independent and unknown to the
+adversary; in every attempt at least one of the `m + 1` routes is not observed; and the adversary
+is limited to the moves and budgets of the game (see below). The repository contains the Lean development
+(66 files, Lean 4.36.0, no Mathlib), a byte-level specification of the wire profiles, a reference
+bench in Python with a second implementation in JavaScript, and test vectors generated from the
+Lean definitions. All bounds are stated as exact inequalities between counts over finite lists of
+equiprobable outcomes; they refer to the model described in [SOUNDNESS.md](SOUNDNESS.md), not to
+the code of the bench.
+
+## Result at a glance
+
+Notation. `r` bounds, on every path of the adversary strategy, the number of deliveries of
+attempts plus the rounds the adversary composes itself; `q` bounds the number of steps
+`early`, which in the late-answer games also carry the late comparisons (a delayed delivery of an
+assigned answer by a step `confirm` does not spend it);
+`p` is the number of shared round masks at the start of a session. These are budgets of the
+strategy in the model, written as indices of its type. A tag has `w + 1` bits. Every bound below
+is stated in Lean as "count multiplied by `2^(w+1)` is at most another count multiplied by
+`2^(w+1)`, plus a coefficient times the number of all variants"; read as a difference of
+probabilities it is the coefficient divided by `2^(w+1)`. The profiles with 64-bit tags, `IC-PILOT-3` (three routes) and `IC-PILOT-4` (two routes), have
+`2^64` in the denominator; the theorems named `pilot3_…` and `pilot4_…` state those cases. Module names below are file names in `proofs/`; most modules declare their contents in the
+namespace `Retry.<Module>`.
+
+| Theorem | Meaning in plain words | Bound |
+| --- | --- | --- |
+| `Multipath.partial_view_perfect_secrecy` | Passive adversary, one round, at most `m` of `m + 1` routes observed: for any two keys and any observation, the number of mask tuples producing that observation is the same (perfect secrecy in counting form). | exact equality |
+| `Necessity.all_tapped_cannot_grow`, `Necessity.deterministic_split_leaks` | If every route is observed, a key secret with zero tolerance (counting form) is no longer than the shared secret; if the sender has no private randomness, one observed route separates any two keys. | necessity of both assumptions |
+| `Veil.toeplitz_veil` | One session, adversary reads up to `m` routes of each attempt in flight and edits all of them at delivery: the receiver publishes something other than a prefix of the stream, a bad outcome occurs, or an early answer matches. | `r/2^v + 4r·(2^-(8(s+1)+v+c+2(w+1)) + 2^-(w+1)) + q/2^c` |
+| `Carry.pilot3_carry` | Two data streams of the same shape cannot be told apart by any test on the log, with arbitrary bounded continuations after the two stopping events; two-sided. | `(19r + 3q)/2^64` |
+| `Supply.pilot3_spare`, `Ask.pilot3_ask` | Keys handed to another cipher, requested by the strategy at any time, against an average over uniform spare blocks; against an explicit game with fresh strings when the strategy requests each spare block at most once and no block beyond them; two-sided. | `(19r + 3q)/2^64` |
+| `Rollover.sessions_tilt` | A chain of any number of sessions, each started from unused keys of the previous one with a ticket and a receipt; one-sided comparison of two worlds. | sum of `19r + 3q` (last) and `60r + 10q + γ` (each rollover), over `2^(w+1)` |
+| `ChainBad.chain_bad` | Bad outcome (accepted forgery of a round, data packet, ticket or grant; matched early answer; diverged copies; receipt named before issue) anywhere in such a chain. | sum of `11r + 2q` and `60r + 10q + γ`, over `2^(w+1)` |
+| `JointChain.joint_sessions_both` | The joint adversary (chooses routes one by one by what it has read, brings late answers, records what it read) over a chain of any number of sessions; two-sided. | sum of `19r + 3q + 4(p + 3r)` and `60r + 10q + γ + 4(p + 3r)`, over `2^(w+1)` |
+| `JointChain.joint_chain_bad` | Bad outcome anywhere in a chain of the joint game; a matched late answer counts as far as a bounded payoff parameter counts it. | sum of `11r + 2q + 2(p + 3r)` and `60r + 10q + γ + 2(p + 3r)`, over `2^(w+1)` |
+| `JointChain.joint_spare_chain` | Key supply in a chain of the joint game, against the average over a list of valid value tuples; two-sided. | the bound of `joint_sessions_both` |
+
+`γ` is the coefficient of the added term `γ/2^(w+1)` for a receipt named before its issue; it
+satisfies `2·a·2^(w+1) ≤ γ·2^κ`, where `a` bounds the number of guesses and the receipt mask has
+`κ` bits (`γ = 1` for `a = 8`, `κ = 192`, 64-bit tags). Each row has
+further hypotheses that are part of the Lean statement; [SOUNDNESS.md](SOUNDNESS.md), section 3,
+lists them.
+
+## Threat model and assumptions
+
+Two devices share a preloaded secret: two hash keys and `p` round masks, uniform and unknown to
+the adversary. The sender splits each fresh round value into `m + 1` XOR shares, with the round
+tag split the same way, one share per route; a round yields a one-time data key, a confirmation
+string and two new masks. The adversary is computationally unbounded and is any finite strategy
+tree. It reads at most `m` of the `m + 1` routes of each attempt, at the moment the attempt is
+sent; it delivers attempts in any order or never, shifts or replaces any route's packet at
+delivery, injects rounds of its own, brings answers to the sender early or late, restarts either
+device between steps, and holds the data channel entirely: it sees every data frame and
+delivers, drops, reorders or repeats any of them. Data steps cost no budget.
+
+Not theorems, but conditions on the site: which routes can be observed together; a source of
+uniform independent secret randomness; one-time use of masks and keys on the device (no restored
+or cloned store); strict counting on the device, which is what ties `r` and `q` to provisioned
+limits. Section 4 of [SOUNDNESS.md](SOUNDNESS.md) lists these and what the strategy types forbid
+the adversary without saying so in a hypothesis.
+
+## What is not claimed
+
+No statement about the bench programs follows from the proofs: they are tied to the model by
+test vectors and tests only. No chain theorem has a ready form for a profile; the numbers are
+added per session. For chains, the comparison world for supplied keys is an average, not an
+explicit game, and whether an explicit game exists for the comparison with values without
+tickets is open. Timing, frame sizes, availability, keys at rest, side channels and the
+behaviour of the devices after a stopping event are outside the model. The bounds are sums and
+are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the full list.
+
+## Repository layout
+
+| Path | Content |
+| --- | --- |
+| `proofs/` | The Lean development: 65 modules and `Audit.lean`. Each module header states what is proved, the model or assumptions, and what is not here. |
+| `proofs/Audit.lean` | Axiom audit over all project declarations. |
+| `pilot/SPEC.md` | Byte-level device specification of `IC-PILOT-3` and of the profiles `IC-PILOT-4` (two routes) and `IC-PILOT-5` (128-bit tags). |
+| `pilot/TRANSITIONS.md` | Every step of the game and every device action, classified as theorem, engineering rule with a test, or open. |
+| `pilot/README.md` | How to run the bench; scenarios and measurements. |
+| `pilot/oem_pilot.py`, `pilot/link.py` | Reference endpoint and the two-process bench over three transports. |
+| `pilot/independent/ic3.js` | Second implementation, written from `SPEC.md` and the vector files. |
+| `pilot/Vectors.lean`, `pilot/vectors*.json` | Generator of reference bytes from the Lean definitions, and the stored vectors. |
+| `pilot/test_pilot.py`, `pilot/test_link.py`, `pilot/test_interop.py` | Endpoint and vector tests, two-process scenarios, interoperability with the second implementation. |
+| `scripts/check.sh` | The full check; `scripts/ExportArgs.lean` is its helper. |
+| `lakefile.toml`, `lean-toolchain` | Build configuration; warnings are errors. |
+
+## Reproducing the checks
+
+Install Lean through [elan](https://github.com/leanprover/elan); `lean-toolchain` pins
+`leanprover/lean4:v4.36.0`. Python 3.8 or later is needed for the bench; Node.js only for
+`pilot/test_interop.py`, which skips its cases without it and is not part of `check.sh`.
+
+```sh
+lake build            # all modules, warnings as errors, then the axiom audit
+bash scripts/check.sh # the full check
+```
+
+`scripts/check.sh` runs, in order: the build with warnings as errors; the axiom audit
+(`proofs/Audit.lean`), which fails if any project declaration depends on an axiom other than
+`propext`, `Classical.choice`, `Quot.sound`, so that `sorry` (as `sorryAx`) and `native_decide`
+(as `Lean.ofReduceBool`) are rejected as well; an
+independent re-check of every public theorem and its dependencies by the nanoda kernel, using
+`leanexport` and `nanoda_bin` from the toolchain's `bin` directory; the comparison of the bytes
+generated by Lean with the stored vectors and with the Python code; the two-process scenarios.
+
+The check counts only with exit code 0. Exit code 2 means that `nanoda_bin` was not found: the
+independent re-check was skipped and the check is incomplete. In the last complete run the axiom
+audit covered 10 222 declarations, nanoda re-checked 3 564 of 3 564 public theorems, and the bench
+passed 127 endpoint and vector tests and 57 two-process tests.
+
+## Status
+
+This is a research result. No external audit of the proofs, the model or the code has been
+performed. The bench is an evaluation harness, not a product: it stores working keys as
+ordinary database data, runs all routes on one computer, and its rules for durable one-time use,
+counting and randomness are engineering rules with tests, not theorems.
+
+## License
+
+Source-available, for evaluation only; see [LICENSE](LICENSE). Any other use requires a written
+agreement with UponCode.
+
+## Contact
+
+[uponcode.com](https://uponcode.com)
+
+## Citation
+
+```bibtex
+@misc{uponcode2026multipath,
+  author       = {UponCode},
+  title        = {Multipath Secrecy: Machine-Checked Bounds for Key Agreement over Several Routes},
+  year         = {2026},
+  howpublished = {\url{https://github.com/UponCode/multipath-secrecy}},
+  note         = {Lean 4 development, specification and reference bench}
+}
+```

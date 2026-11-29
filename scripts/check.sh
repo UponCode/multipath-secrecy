@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Full project check. Run from any folder: bash scripts/check.sh
+#
+#   1. Build all modules. Any warning stops the build.
+#   2. Axiom audit (module Audit): only propext, Classical.choice, Quot.sound.
+#   3. Independent re-check of all public theorems and their dependencies by the nanoda checker.
+#      The names are passed to the checker in chunks: the whole list does not fit on the command
+#      line.
+#   4. Reference frames from Lean are compared with the stored ones and with the Python code.
+#   5. Bench of two processes with three routes: delivery and failure scenarios.
+#
+# The result counts only with exit code 0.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+echo "== 1-2. Build and axiom audit"
+lake build
+
+echo "== 3. Independent check (nanoda)"
+BIN="$(lean --print-prefix)/bin"
+if [ ! -e "$BIN/nanoda_bin" ] && [ ! -e "$BIN/nanoda_bin.exe" ]; then
+  echo "nanoda_bin not found in the toolchain: step 3 SKIPPED, the check is incomplete."
+  exit 2
+fi
+
+mkdir -p .lake/audit
+# The project modules and the list of public theorems are taken from Audit.lean.
+ARGS="$(lake env lean scripts/ExportArgs.lean)"
+MODS="${ARGS%% -- *}"
+NAMES="${ARGS#* -- }"
+COUNT="$(printf '%s\n' "$NAMES" | wc -w | tr -d ' ')"
+echo "Public theorems: $COUNT"
+cat > .lake/audit/nanoda.json <<'EOF'
+{
+  "export_file_path": "export.ndjson",
+  "permitted_axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "unpermitted_axiom_hard_error": true,
+  "nat_extension": true,
+  "string_extension": true,
+  "pp_declars": [],
+  "pp_to_stdout": true,
+  "print_success_message": true
+}
+EOF
+# The name list is longer than the Windows command line limit (about 32 thousand characters),
+# so the names are passed in chunks. Each chunk is exported together with all its dependencies
+# and checked by a separate nanoda run; together the chunks cover all public theorems.
+# An error in any chunk stops the script. At the end the number of checked names is compared.
+LIMIT=20000
+# shellcheck disable=SC2086
+set -- $NAMES
+PART=0
+DONE=0
+while [ "$#" -gt 0 ]; do
+  PART=$((PART + 1))
+  CHUNK="$1"
+  N=1
+  shift
+  while [ "$#" -gt 0 ] && [ $((${#CHUNK} + ${#1} + 1)) -le "$LIMIT" ]; do
+    CHUNK="$CHUNK $1"
+    N=$((N + 1))
+    shift
+  done
+  echo "-- chunk $PART: theorems $N"
+  # shellcheck disable=SC2086
+  lake env "$BIN/leanexport" $MODS -- $CHUNK > .lake/audit/export.ndjson
+  (cd .lake/audit && "$BIN/nanoda_bin" nanoda.json)
+  DONE=$((DONE + N))
+done
+rm -f .lake/audit/export.ndjson
+if [ "$DONE" -ne "$COUNT" ]; then
+  echo "Theorems checked: $DONE of $COUNT. The check is incomplete."
+  exit 1
+fi
+echo "Theorems checked: $DONE of $COUNT, chunks: $PART"
+
+echo "== 4. Lean byte vectors and two local devices"
+PY=python3
+if ! "$PY" -c 'import sys; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&1; then
+  PY=python
+fi
+lake env lean --run pilot/Vectors.lean | "$PY" -B pilot/test_pilot.py --from-lean
+
+echo "== 5. Two processes, three routes: delivery, delays, restarts, corruption"
+"$PY" -B pilot/test_link.py
+
+echo "== Check passed"

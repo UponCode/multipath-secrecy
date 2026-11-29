@@ -1,0 +1,5 @@
+/.lake/
+*.olean
+*.ndjson
+__pycache__/
+/tools/

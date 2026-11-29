@@ -1,0 +1,93 @@
+# UponCode Source-Available Evaluation License 1.0
+
+Copyright (c) 2026 UponCode LLC ("UponCode"), uponcode.com. All rights reserved except as expressly granted below.
+
+## 1. Definitions
+
+1.1 "Materials" means the contents of the "multipath-secrecy" repository published by UponCode, in any version, including the Lean 4 proofs, the protocol specification, the reference bench implementation in Python and JavaScript, the test vectors and the documentation, and any part or copy of them.
+
+1.2 "You" means the individual or legal entity exercising rights under this License.
+
+1.3 "Evaluation" means reading the Materials, and building and running them on computers under Your control solely to verify the proofs and reproduce the published checks, for the purpose of evaluating the Materials or reviewing them academically.
+
+## 2. Permitted Use
+
+2.1 Subject to Your compliance with this License, UponCode grants You a worldwide, royalty-free, non-exclusive, non-transferable and non-sublicensable licence to:
+
+(a) perform Evaluation;
+
+(b) make the copies of the Materials, and the local changes to build settings, strictly necessary for Evaluation, provided such changes are not distributed;
+
+(c) cite the Materials and quote short excerpts from them in scholarly publications, with attribution to UponCode and a reference to the repository; and
+
+(d) reproduce and distribute complete, verbatim and unmodified copies of the Materials in source form, free of charge and together with this License and all copyright notices. A recipient of such a copy receives the rights of this Section 2 from UponCode and no others.
+
+2.2 No other right is granted, whether expressly, by implication, by estoppel or otherwise.
+
+## 3. Uses Requiring a Written Agreement
+
+3.1 Any use of the Materials not expressly permitted by Section 2, for any purpose, whether commercial or non-commercial, internal or external, requires prior agreement of terms with UponCode and a written agreement signed by UponCode. Requests should be sent to info@uponcode.com, or to UponCode LLC, 1621 Central Ave, Cheyenne, WY 82001, United States.
+
+3.2 Without limiting Section 3.1, the following require such an agreement:
+
+(a) use in, or to build, any product or service;
+
+(b) production or operational use, including use to protect real data or communications;
+
+(c) modifying the Materials or creating derivative works, including re-implementations of the specified protocol made from the Materials and ports to other programming languages or proof assistants;
+
+(d) distributing the Materials in modified, partial, compiled or translated form, or without this License;
+
+(e) sublicensing the Materials, or selling, renting or lending them or charging for copies;
+
+(f) offering the functionality of the Materials to others as a hosted service; hosting complete, verbatim and unmodified source copies for free download is permitted under Section 2.1(d); and
+
+(g) using the Materials, in whole or in part, as training data for machine-learning models.
+
+## 4. No Patent or Trademark Licence
+
+4.1 This License grants no licence under any patent or patent application.
+
+4.2 This License grants no right to use the names, logos or trademarks of UponCode, except for the attribution required by Section 2.1(c).
+
+## 5. Forks on GitHub
+
+5.1 UponCode acknowledges that the GitHub Terms of Service allow GitHub users to view and fork the repository on GitHub. Any such fork, and every copy in it, remains subject to this License, must keep this License and all copyright notices, and grants no rights beyond those in Section 2.
+
+## 6. Contributions
+
+6.1 UponCode does not accept contributions to the Materials without a separate written agreement.
+
+## 7. Nature of the Materials; No Warranty
+
+7.1 The Materials are a research result. They have not been externally audited.
+
+7.2 The security statements in the Materials, including statements about secrecy and authenticity, are proved only within the formal model described in the Materials and hold only under the assumptions stated there. They make no claim about any implementation, device, network or deployment outside that model. The bench implementation is provided for verification only and is not intended for operational use.
+
+7.3 THE MATERIALS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, ACCURACY, SECURITY AND NON-INFRINGEMENT, TO THE MAXIMUM EXTENT PERMITTED BY LAW.
+
+## 8. Limitation of Liability
+
+8.1 TO THE MAXIMUM EXTENT PERMITTED BY LAW, UPONCODE SHALL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL OR EXEMPLARY DAMAGES, OR FOR ANY LOSS OF DATA, PROFIT OR BUSINESS, ARISING FROM OR RELATED TO THE MATERIALS OR THIS LICENSE, HOWEVER CAUSED AND UNDER ANY THEORY OF LIABILITY, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+
+## 9. Termination
+
+9.1 Your rights under this License terminate automatically if You breach any of its terms.
+
+9.2 On termination You must stop all use of the Materials and delete all copies in Your possession or control. Scholarly publications already lawfully published under Section 2.1(c) need not be withdrawn.
+
+9.3 Sections 3, 4, 7, 8, 9, 10 and 11 survive termination.
+
+## 10. Export Laws
+
+10.1 The Materials include encryption source code. You are responsible for complying with the export control and sanctions laws that apply to You, including the U.S. Export Administration Regulations. Nothing in this License authorizes any export, re-export or transfer contrary to those laws.
+
+## 11. General
+
+11.1 All rights not expressly granted in this License are reserved by UponCode.
+
+11.2 This License is governed by the laws of the State of Wyoming, United States, without regard to its conflict-of-laws rules, and the state and federal courts located in Wyoming have exclusive jurisdiction over any dispute arising from it.
+
+11.3 This License may be changed or waived only by a written agreement signed by UponCode. A separate written agreement under Section 3 prevails over this License to the extent of any conflict.
+
+11.4 If any provision of this License is held unenforceable, it shall be enforced to the maximum extent permissible and the remaining provisions remain in effect.
