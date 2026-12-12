@@ -767,8 +767,8 @@ theorem stream_head (hash : RawB dB wB → BitVec (8 * wB)) (cfg : Config) (labe
   · exact (List.cons.inj h).1
 
 /-- **One window before the decision on the attempt, from the view.** In the stream from an
-empty buffer, let the first window decide on another name `n` and the second on the attempt's name `wire`. Then
-`firstName` of the skeleton of the moves is `n`; the adversary's own inputs hold a full tuple of
+empty buffer, let the first window decide on another name `n` and the second on the attempt's
+name `wire`. Then `firstName` of the skeleton of the moves is `n`; the adversary's own inputs hold a full tuple of
 `n`, and the first window decides on the first such tuple with Bob's state at the start; `ready`
 holds for `wire`; and the second window decides, with Bob's state after the first, on the tuple of
 the attempt after the edits chosen from the moves. Frames of `wire` that arrived before or during

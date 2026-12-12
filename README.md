@@ -42,6 +42,7 @@ namespace `Retry.<Module>`.
 | `Landing.window_land_answer`, `Landing.stream_lands`, `Landing.strategy_edits_from_view` (earlier name `device_strategy_is_land`, kept) | For one attempt in flight, the model maps the shares the adversary reads to a fixed sequence of envelope operations: deliver the honest frames late, repeated or not at all, shift or replace a share whole, add envelopes of its own. The edits depend only on what it read and the public parameters. Starting from an empty buffer without eviction, if the receiver first decides on that attempt's name while the name is eligible and the check budget is available, its decision agrees with the game's local `land` calculation (`Veil.vAcc`, `Veil.vTheir`, `Veil.vReply`) using Bob's current device mask, if present. Excluded by the model: changing the header of a frame that was not read, and overwriting part of an unread share. This row does not establish that the game reaches that step or that a full device run inherits the game's bounds. | functional correspondence, no bound |
 | `Attempt.decision_from_view`, `Attempt.first_attempt_closed`, `Attempt.first_attempt_device`, `Attempt.first_attempt_game`, `Attempt.second_children` | The first attempts of a session, same adversary. Whether the receiver decides on an attempt's name is computable from what the adversary read (`ready`: a frame of the name on every route, honest or its own). The plan of one attempt keeps the place of the mask in the game's pool apart from the name on the wire, which the dictionary of `Devices.lean` binds; the two numbers can coincide later in a session but have different meanings. For the first root attempt, with a terminal continuation on non-delivery, the game selects `land` exactly when the receiver has a complete set for the target wire name. The target mask agrees, and the receiver returns the local `land` answer unless its check budget is exhausted. Separately, Bob's masks agree after two matched, sequential start/land pairs at distinct roots in either order, with no check limit and no intervening windows. An extra window can break mask agreement if the plan omits it. In `Attempt.other_window_breaks_agree`, a wrong tag under name 9 spends Bob's mask 9 before the decision on name 8, while the plan for 8 alone keeps it. This result does not transfer the game's probability bounds to full device executions. | functional correspondence, no bound |
 | `Stray.first_window_name`, `Stray.solo_step`, `Stray.one_window_root`, `Stray.one_window_root_game`, `Stray.one_window_unnamed` | One window of the adversary's own frames after the first root attempt of a session starts and before the first decision on that target attempt, no check limit. Which name the first window decides on is computable from what the adversary read. A window under the name of a root is the game's own sending at that root's place, with the key and tag of the adversary's set: the receiver accepts the set exactly when that sending passes, and the game then stops with the forgery flag set, before `land`; otherwise Bob's mask is spent on both sides and the masks agree again after the attempt lands. A window under a name no place has is no step of the plan and changes no mask. With strict counting and no check limit, a missing mask costs one check for an eligible name. A name of 2^31 or greater is refused before counting. Neither refusal changes Bob's masks, so equal masks do not mean an equal check budget. Several windows, windows between attempts, the limit and the probability transfer are not covered. | functional correspondence, no bound |
+| `Trace.windows_trace`, `Trace.tuples_from_view`, `Trace.before_target`, `Trace.no_target` | Any finite number of windows of the reference receiver, on the device side only. The windows are a scan of the parsed frames: each decides on the first set that becomes full, its frames leave the buffer, and later frames of the same name are assembled again. The names decided and every set under a name other than the target's are computable from what the adversary sent. Before the first decision on the target, every earlier window is such a set, and the target decision is on the attempt with the edits chosen from what the adversary read. The relation of these windows to the game is not covered. | functional description, no bound |
 
 `γ` is the coefficient of the added term `γ/2^(w+1)` for a receipt named before its issue; it
 satisfies `2·a·2^(w+1) ≤ γ·2^κ`, where `a` bounds the number of guesses and the receipt mask has
@@ -84,7 +85,10 @@ delivered. A second plan puts the game's own sending for one window: after the f
 attempt starts, assume an empty initial buffer, no check limit and two successive decisions,
 first on another name and then on the target. If the first set is accepted, the game stops
 with the forgery flag set. Otherwise the receiver's target decision agrees with `land` and
-Bob's masks agree after that step. That a whole execution of the devices
+Bob's masks agree after that step. For any number of own windows before the decision on the
+target, the receiver's windows are a scan of the parsed frames whose names and foreign sets the
+adversary can compute; how these windows relate to the game is not proved yet. That a whole
+execution of the devices
 is one run of a plan of the game (several other windows, confirmations, restarts, the
 check limit), so that the game's bounds hold for the device's executions directly, is not
 proved. The receiver's agreement with the Python receiver is
@@ -99,10 +103,11 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 
 | Path | Content |
 | --- | --- |
-| `proofs/` | The Lean development: 69 modules and `Audit.lean`. Each module header states what is proved, the model or assumptions, and what is not here. |
+| `proofs/` | The Lean development: 70 modules and `Audit.lean`. Each module header states what is proved, the model or assumptions, and what is not here. |
 | `proofs/Audit.lean` | Axiom audit over all project declarations. |
 | `proofs/Attempt.lean` | The first attempts of a session against a plan of the game: the place and the name kept apart, the branch on a full set of frames computed from what the adversary reads, Bob's masks on both sides for the first attempts. |
 | `proofs/Stray.lean` | One window of the adversary's own frames before the first decision on the target attempt: the name of the first window from what the adversary reads, the game's own sending at the window's place or no step, Bob's masks on both sides, the stop of the game when the receiver accepts. |
+| `proofs/Trace.lean` | The windows of the reference receiver as a scan of the parsed frames, for any number of windows: kept frames, consumed and remaining inputs, the names and foreign sets computable from what the adversary sent, the windows before the decision on the target. |
 | `proofs/Landing.lean` | The receiver and the local computation of the step `land`: the adversary at the level of envelopes, the edits chosen from what it reads, the stream of windows the bench runs. |
 | `proofs/Receiver.lean` | The executable reference receiver and the proofs of what it computes, from envelope bytes to Bob's decision. |
 | `pilot/SPEC.md` | Byte-level device specification of `IC-PILOT-3` and of the profiles `IC-PILOT-4` (two routes) and `IC-PILOT-5` (128-bit tags). |
@@ -143,7 +148,7 @@ the header of `pilot/Receiver.lean`).
 
 The check counts only with exit code 0. Exit code 2 means that `nanoda_bin` was not found: the
 independent re-check was skipped and the check is incomplete. In the last complete run the axiom
-audit covered 11 170 declarations, nanoda re-checked 3 891 of 3 891 public theorems, and the bench
+audit covered 11 255 declarations, nanoda re-checked 3 924 of 3 924 public theorems, and the bench
 passed 127 endpoint and vector tests, 60 two-process tests and 11 reference-receiver tests.
 
 ## Status

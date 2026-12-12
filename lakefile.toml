@@ -10,7 +10,7 @@ defaultTargets = [
   "Carry", "Supply", "Agree", "Stage", "Chain", "Transfer", "Rule", "Ticket",
   "Rollover", "ChainBad", "Adaptive", "Compose", "Spare", "Handout", "Recall", "Late",
   "LateAcc", "Routes", "Settle", "Known", "Joint", "Mark", "Ask", "Fresh", "FreshTwo", "FreshMade", "JointTwo", "JointChain",
-  "Receiver", "Landing", "Attempt", "Stray",
+  "Receiver", "Landing", "Attempt", "Stray", "Trace",
   "Audit"
 ]
 
@@ -223,6 +223,9 @@ name = "Attempt"
 
 [[lean_lib]]
 name = "Stray"
+
+[[lean_lib]]
+name = "Trace"
 
 [[lean_lib]]
 name = "Audit"

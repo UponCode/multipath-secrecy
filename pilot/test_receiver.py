@@ -196,6 +196,14 @@ CASES = {
     # a check. The masks after round 8 are those of round 8 alone.
     "unnamed_window_then_target": (honest(32) + honest(), None, True,
                                    [("complete", 32, "no_mask"), ("complete", 8, "accepted")]),
+    # A second set of name 9 is assembled again from the inputs after the first window and finds
+    # no mask; a partial set of 9 stays in the buffer while the window of 32 decides.
+    "repeated_window_then_target": (honest(9) + honest(9) + honest(), None, True,
+                                    [("complete", 9, "bad_tag"), ("complete", 9, "no_mask"),
+                                     ("complete", 8, "accepted")]),
+    "partial_across_window": (honest(9)[:1] + honest(32) + honest(9)[1:] + honest(), None, True,
+                              [("complete", 32, "no_mask"), ("complete", 9, "bad_tag"),
+                               ("complete", 8, "accepted")]),
 }
 for order in ((0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)):
     CASES["order_%d%d%d" % order] = ([honest()[j] for j in order], None, False,
@@ -229,6 +237,8 @@ STATE = {
     "strict_no_children_is_not_counted": (1, []),
     "other_window_then_target_strict": (1, []),
     "unnamed_window_then_target": (2, []),
+    "repeated_window_then_target": (3, []),
+    "partial_across_window": (3, []),
     "child_frames_before_parent": (2, []),
     "children_partial_before_parent": (3, []),
     "kept_frame_differs": (1, []),
@@ -403,6 +413,9 @@ class ReceiverTests(unittest.TestCase):
         # A window of a name no place has keeps every mask.
         self.assertEqual(self.lean["unnamed_window_then_target"]["masks"],
                          roots[1:] + [16, 17])
+        # Mask 9 is spent once whether its set comes twice or around another window.
+        for name in ("repeated_window_then_target", "partial_across_window"):
+            self.assertEqual(self.lean[name]["masks"], roots[2:] + [16, 17], name)
 
     def test_a_wrong_expectation_is_detected(self):
         # The comparison is not vacuous: a changed decision or a changed mask list in one of

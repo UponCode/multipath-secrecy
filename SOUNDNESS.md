@@ -542,11 +542,51 @@ no check limit; `first_window_name` and `one_window_view` hold for any configura
 
 Boundaries. If the adversary's set is accepted, the game stops before `land`, even when the
 device goes on to decide on the target; the agreement after `land` is for the branch where the
-game goes on. More than one window before the decision on the attempt, windows after the decision on it and windows
-between two attempts are not covered by a theorem (`between_solo_agrees` is one run). The check
+game goes on. More than one window before the decision on the attempt, windows after the
+decision on it and windows between two attempts are not related to the game by a theorem
+(`between_solo_agrees` is one run; section 3.10 follows any number of windows on the device's
+side). The check
 limit is not modelled by the game; with a limit a window spends budget and the decision on the
 attempt can become `limit`. Confirmations, restarts, a second full tuple under a name and Alice's
 masks are not related. The bounds of the game are not derived for the device's executions.
+
+### 3.10 The stream of windows as a scan of frames
+
+`proofs/Trace.lean` follows any finite number of windows of the reference receiver, on the
+device's side only; nothing in it is about the game, and no check limit is needed.
+
+* The scan. `Trace.tuplesFrom n kept fs` scans the frames `fs` after the kept frames: at the
+  first frame with which the tuple of its name is full it records the name and the tuple, drops
+  the frames of that name from the kept list and goes on; frames still to come are not touched,
+  so a later set of the same name is assembled again. `tuples_step`: one window from a buffer
+  that represents frames none of whose tuples is full consumes at least one and at most all
+  inputs (inputs that do not parse included), the scan begins with its name and tuple, on which
+  Bob decides, and goes on from the kept frames without that name and the inputs not consumed,
+  which the buffer left represents. `windows_trace`, `stream_trace`: the names, decisions and
+  Bob's states of all windows are Bob's decisions one after another on the tuples of the scan.
+* From the view. `viewTuples` is the scan with a flight of zero shares, each tuple kept when its
+  name is not the attempt's; it reads the moves and the public parameters only.
+  `tuples_from_view`: for every flight, the names of the scan and the tuples of every other name
+  are those of `viewTuples`. `names_from_view`: so are the names the windows of the stream decide
+  on.
+* Before the decision on the attempt. `before_target`: when the windows `pre` decide on other
+  names and the next window decides first on the attempt's name, the scan splits at an entry of
+  that name; the part before has one entry per window of `pre`, none of the attempt's name, the
+  windows of `pre` are Bob's decisions on those tuples, the adversary computes all of them, `ready`
+  holds, and the decision on the attempt is on its tuple after the edits chosen from the moves,
+  with Bob's state after `pre`. `no_target`: when `ready` fails, no window decides on the attempt
+  and the whole scan is computable from the moves; the plan of one attempt then takes `quiet`
+  (`no_target_quiet`).
+* Examples. 9 → 9 → 8 (the second set of 9 finds no mask), 32 → 9 → 8, 9 → 32 → 8, partial sets of
+  8 and 9 kept while 32 decides (4, 1 and 1 inputs consumed), two frames of one route of the
+  attempt on both sides of a window (the first counts), the attempt not delivered, and an own set
+  accepted before the decision on the attempt. `repeat_before_target` applies `before_target` to
+  9 → 9 → 8.
+
+Boundaries. The own sendings of the game for these windows, one plan with a budget fixed for all
+views, the stop at an accepted own set and the agreement of the masks are not covered here.
+Windows after the decision on the attempt and between attempts, the check limit, confirmations,
+restarts and Alice's masks are not related.
 
 ## 4. Assumptions that are not theorems
 
@@ -676,7 +716,7 @@ section 3.6.
 * Interoperability. `pilot/test_interop.py` runs the Python endpoint against the JavaScript
   implementation; it needs Node.js and is not part of `check.sh`. The JavaScript implementation
   keeps its stores in memory, so storage, restarts and anchors are not checked by it.
-* Reference receiver. `pilot/test_receiver.py` has 40 cases. In all of them the Lean reference
+* Reference receiver. `pilot/test_receiver.py` has 42 cases. In all of them the Lean reference
   receiver (sections 3.6 to 3.8, run as the stream `Landing.windows`) and the Python receiver
   (`link.RoundSets` and
   `Endpoint.receive_round`, the code the bench process runs) get the same envelopes; compared
@@ -689,14 +729,16 @@ section 3.6.
   and the same sender reproduces rounds 8 and 17 of the vectors byte for byte. Two cases keep
   a frame of round 8 from an earlier window: the honest frames that follow are accepted if the
   kept frame is the honest one, and refused in the tested case where it differs in one bit. The JavaScript implementation has
-  no envelope layer and no limits: in the 30 cases without a limit it gets the full sets the
-  Python assembly produced (42 sets in 26 cases), and its decisions, confirmation frames and
+  no envelope layer and no limits: in the 32 cases without a limit it gets the full sets the
+  Python assembly produced (48 sets in 28 cases), and its decisions, confirmation frames and
   final mask names are compared. Every case has a written expectation of the outcome, name
-  and decision of each window; 15 cases also of the counter and the partial names. Two cases
+  and decision of each window; 17 cases also of the counter and the partial names. Two cases
   put a set of the name 9 with a wrong tag before the honest round 8: mask 9 is spent, and
   round 8 is accepted without a limit and refused at a strict limit of one check. One case puts
   a set of the name 32, which no place has, before round 8: no mask is spent, the masks are
-  those of round 8 alone, and with strict counting the counter is 2. Further
+  those of round 8 alone, and with strict counting the counter is 2. Two cases spend mask 9
+  once before round 8: its set comes twice (the second finds no mask), or one frame of it
+  stays in the buffer while a set of 32 decides. Further
   tests check that `pilot/Receiver.lean` refuses a configuration of the wrong size, a pair
   with other than two elements and an unreadable file with exit code 2, and prints no part
   of an input value.
