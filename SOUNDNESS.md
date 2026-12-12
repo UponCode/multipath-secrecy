@@ -641,9 +641,57 @@ strategy that chooses its moves from the view.
   `land`.
 
 Boundaries. The plan has one own sending per foreign tuple with a place, so its budget grows with
-the strategy; a shorter plan is not covered. Windows after the decision on the attempt, between
+the strategy; the shorter plan is in section 3.12. Windows after the decision on the attempt, between
 attempts, more than one attempt in flight, the check limit, confirmations, restarts and Alice's
 masks are not related. The bounds of the game are not derived for the device's executions.
+
+### 3.12 The first own sending at each other root place
+
+`proofs/FirstSeen.lean` keeps, of the plan of section 3.11, only the first own sending at each of
+the seven root places other than the target's. The setting is that of section 3.11. The plan reads
+the moves and the public dictionary; the secret state only analyses the result.
+
+* The list. `FirstSeen.thin` keeps the first sending at each available place; `short` is `thin` of
+  `Foreign.soloList` with the seven other root places. `eligible`: every own sending of
+  `soloList` is at one of them. `seven`: the shorter list has at most seven sendings for any moves.
+* Repeats. `Dead p s P`: Bob's half at `p` is empty and Bob's slot at `p` in the ledger is fixed by
+  `burn`. `dead_step`, `dead_after`: at a dead place an own sending leaves the whole ledger
+  `Resume.Sys` and the pool unchanged, and after a rejection the place is dead and stays so.
+  `walk` returns the first passing sending with its key and tag and the ledger and pool there, or
+  the ledger and pool after all sendings. `walk_thin`, `walk_short`: dropping the repeats does not
+  change `walk`.
+* The game. `chain_eval`: for any tail, the count of own sendings and then the tail is `finish` of
+  the tail with the exact budget left and `walk`: a stop with the forgery flag set at the first
+  passing sending, or the tail from the ledger and pool after all. `short_eval`: the same with the
+  budget seven and `walk` of the full list. `shortPlan` has a `start`, at most seven own sendings
+  and one step for `land` (budget eight after the start); `short_incomplete`: it reads at most `m`
+  routes when the taps do. `plan_eq`, `plan_eq_exists`: with closed continuations it has the count
+  of `Foreign.foreignPlan` with any budget bounding the moves, including the start and both sums
+  over the randomness; such a budget exists for every strategy. `session_eval`: from the start of
+  a session the count is the sum over the randomness of the attempt of `finish` of the closed tail
+  and `walk` of the shorter list, with the shared mask at the target's place.
+* The receiver. `receiver_walk`, `receiver_short`: the receiver's first accepted foreign tuple has
+  the name of the place where `walk` stops; when there is none, the masks agree with the pool after
+  `walk`. `prefix_agree`: the masks agree after every rejected prefix. `short_frame`: `walk` keeps
+  the target's cell, the pool's length and the attempt in flight. `short_delivered`,
+  `short_node_delivered`: with delivery, the first accepted decision before the target is that of
+  `walk`; if there is none, the decision on the target is the answer of `land` with Alice's mask
+  and the masks agree after `land`; the count at the node is a stop exactly when there is an
+  accepted decision. `short_missed`, `short_node_missed`: without delivery, the same for the whole
+  stream, and the masks agree with the receiver's final state `stateAfter`, a final incomplete
+  window included.
+* Examples. `all_seven`: repeats, a name without a place and the target leave each other place
+  once. `first_hit`: after two rejected sets of 9 a set of 10 passes. `order_matters`: with tags
+  0 then 1 at one place nothing passes, with 1 then 0 the first passes; the last appearance must
+  not be kept. `tail_matters`: with budget two, two rejections at one place and a tail that spends
+  budget left on a passing sending, the full plan counts 0 and the shorter one 1; the equality of
+  the plans is for closed continuations.
+
+Boundaries. Seven is the length of the plan's list in this model of the first root attempt: it
+bounds the own sendings of the game, not the receiver's checks, its counter, its work or the inputs
+it reads, and the receiver still runs every window. Windows after the decision on the attempt,
+several attempts, the check limit, confirmations, restarts and Alice's masks are not related, and
+no bound of the game is transferred to the device's executions.
 
 ## 4. Assumptions that are not theorems
 
@@ -698,7 +746,7 @@ hypothesis of a theorem.
   receiver (section 3.6) is a program about which theorems are stated; its relation to the
   game is proved for the local computation of `land` (section 3.7) and for the first attempts
   of a session, with one own window of the adversary before the first decision on the target
-  (sections 3.8, 3.9 and 3.11),
+  (sections 3.8, 3.9, 3.11 and 3.12),
   not for whole executions, and the whole queue of the bench
   (eviction by age and number) is not proved.
 * Chains of the joint game have no profile-form theorem: there is no `pilot3_…` instance for

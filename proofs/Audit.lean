@@ -70,6 +70,7 @@ import Attempt
 import Stray
 import Trace
 import Foreign
+import FirstSeen
 
 /-!
 # Axiom audit
@@ -97,7 +98,7 @@ def projectModules : List Name :=
     `Conceal, `Frames, `Carry, `Supply, `Agree, `Stage, `Chain, `Transfer, `Rule, `Ticket,
     `Rollover, `ChainBad, `Adaptive, `Compose, `Spare, `Handout, `Recall, `Late,
     `LateAcc, `Routes, `Settle, `Known, `Joint, `Mark, `Ask, `Fresh, `FreshTwo, `FreshMade, `JointTwo, `JointChain,
-    `Receiver, `Landing, `Attempt, `Stray, `Trace, `Foreign]
+    `Receiver, `Landing, `Attempt, `Stray, `Trace, `Foreign, `FirstSeen]
 
 /-- The allowed axioms. The list is not extended. -/
 def allowedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]

@@ -296,7 +296,10 @@ before `land`; otherwise the masks agree again after the attempt lands, without 
 of the parsed frames whose names and foreign sets the adversary can compute (section 3.10).
 Against one plan with a budget fixed before the view, an accepted foreign set gives the count of a
 stop at the forged state, and otherwise the masks agree after the own sendings and after the target
-lands (section 3.11). That the bounds above then hold for the device's executions needs a
+lands (section 3.11). A shorter plan with a `start`, at most seven own sendings (the first at
+each other root place) and one step for `land` reaches the same first passing sending, ledger and
+pool (section 3.12); seven bounds the plan's own sendings, not the receiver's checks. That the
+bounds above then hold for the device's executions needs a
 composition over whole executions, which is not proved.
 
 For this profile the model states three bounds in the indices `r` and `q` of rule 6: wrong
