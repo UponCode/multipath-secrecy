@@ -287,8 +287,12 @@ check budget lasts. For the first attempt of a session, with the branch without 
 the plan, the game takes that step exactly when the receiver has a full set of frames under the
 attempt's name, honest or the adversary's own; Bob's masks agree on both sides after two such
 attempts at different roots, one after the other, with no check limit and no other window in
-between (section 3.8 of SOUNDNESS.md). That the bounds above then hold for the
-device's executions needs a composition over whole executions, which is not proved.
+between (section 3.8 of SOUNDNESS.md). One window of the adversary's own frames before the
+first attempt is the game's own sending at the place of the window's name, or no step for a
+name no place has; the receiver accepts that window exactly when the game's own sending passes,
+and otherwise the masks agree again after the attempt lands, without a check limit (section 3.9
+of SOUNDNESS.md). That the bounds above then hold for the device's executions needs a
+composition over whole executions, which is not proved.
 
 For this profile the model states three bounds in the indices `r` and `q` of rule 6: wrong
 publication, bad outcome or a matching early confirmation, at most `(5r + q)/2^64 + r/2^8446`;

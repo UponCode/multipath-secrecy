@@ -94,9 +94,10 @@ of a name of the dictionary. `startPool` and `landPool` are the pool after the s
 ## What is not here
 
 * A whole execution as one run of a plan. A window of another name before the first decision on
-  the attempt decides on the adversary's own frames; the plan does not put the game's `solo` for
-  it, so the masks are followed only from the initial state into the first decisions, with no
-  such window (`first_children`, `second_children`, `other_window_breaks_agree`). Confirmations,
+  the attempt decides on the adversary's own frames; the plan here does not put the game's `solo`
+  for it, so the masks are followed only from the initial state into the first decisions, with no
+  such window (`first_children`, `second_children`, `other_window_breaks_agree`). `Stray.lean`
+  puts the game's `solo` for one such window before the first attempt. Confirmations,
   restarts and a second full tuple under a name are not related to the game here.
 * The limit. The game has no budget of checks; when the device answers `limit`, the plan still
   lands the attempt, and the masks no longer agree. The correspondence holds while the budget

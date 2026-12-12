@@ -476,14 +476,68 @@ section 3.7.
 
 Boundaries. A whole execution of the devices is not shown to be one run of a plan of the game.
 What is missing: a window of another name before the first decision on the attempt is an own
-sending of the adversary, and the plan does not yet put the game's `solo` for it, so the masks
-are followed only from the start of a session into the first decisions with no such window
-(`other_window_breaks_agree` shows the gap); confirmations,
+sending of the adversary; section 3.9 puts the game's `solo` for one such window before the
+first attempt, and more windows are not covered (`other_window_breaks_agree` shows the gap
+without it); confirmations,
 restarts and a second full tuple under a name are not related; the game has no check budget,
 so after a `limit` the two sides part. The invariant for the next step is `Agree` together with
 distinct numbers of the names and new numbers for the children of every name not yet landed,
 kept by `start`, `land` and `solo`. The bounds of the game, which hold for every incomplete
 plan, are therefore not derived here for the device's executions.
+
+### 3.9 One own window before the first attempt
+
+`proofs/Stray.lean` relates one window of the adversary's own frames, decided before the first
+attempt of a session, to the game's own sending `solo` of `Veil.veilX`. Every result assumes no
+check limit.
+
+* The first window, from the view. `Stray.skeleton` lists the name and route of each frame the
+  moves put at Bob; it reads the moves and the public parameters only. `first_window_name`: the
+  first window from an empty buffer decides on the name whose tuple is full first in that list
+  (`firstName`), and ends without a decision exactly when no tuple is full there.
+* The game's own sending. `veil_solo_hit`: when the sending passes Bob's check with his half of the
+  cell, the count of the game is the verdict on the state marked forged times the variants of the
+  remaining sendings, so the game stops there. `veil_solo_miss`: otherwise Bob's half is taken,
+  Alice's stays (`solo_keeps_alice`), and an attempt in flight stays in flight (`inAir_stray`).
+* One window, case by case, with the masks in agreement. `solo_step`: for a name at exactly one
+  place, its number below `2^31` and the check budget not reached, Bob accepts the adversary's
+  tuple exactly when the game's own sending at that place, with the sum of the value shares and
+  the sum of the tag shares, passes; when it does not (a wrong tag, or no mask) the masks agree
+  after the sending. `window_no_bob_mask`: at a place without Bob's half nothing changes on
+  either side. `window_unnamed`: a number no place has holds no mask on the device; the plan puts
+  no step and does not use the number as a place. `window_noChildren`: from `2^31` Bob's whole
+  state stays, and the plan puts no step even if a place has the name. With strict counting
+  `noMask` still counts a check: the agreement of masks says nothing about the check budget.
+* The plan. `soloStep` gives, from the moves and the dictionary, the own sending for the first
+  window when it decides on another name below `2^31` that a place has (`placeOf`), with the key
+  and tag of the adversary's first full tuple of that name (`soloOf`); `windowNode` puts it before
+  `Attempt.afterStart`, and `windowPlan` starts the attempt first (`windowPlan_incomplete`,
+  `window_plan_game`).
+* One window in the device's stream. `one_window_view`: when the first window decides on another
+  name and the second on the attempt, the first name is `firstName` of the skeleton, the first
+  decision is on the adversary's first full tuple of it, `ready` holds for the attempt, and the
+  second decision is on the attempt's tuple after the chosen edits, with Bob's state after the
+  first; frames of the attempt that arrived earlier stay in the buffer. `one_window_root`: from
+  the start of a session, for a window of another root, the plan's node is the own sending at that
+  root's place; the device accepts exactly when it passes; otherwise the masks agree after it, the
+  decision on the attempt is the answer of `land` with Alice's mask, and the masks agree after the
+  game's `land`. `one_window_root_game`: on acceptance the game's count at the node is the value at
+  which it stops, with no invariant claimed after it; otherwise it is the count of `afterStart`
+  after the own sending, and `afterStart` is `land` at the attempt's place. `one_window_unnamed`:
+  for a number no root has, no step; the first decision is `noChildren` or `noMask` and the masks
+  stay; the attempt then lands as above.
+* Examples. The first name and the own sending for the runs 9 → 8, 32 → 8, a name from `2^31`, and
+  an honest frame that arrives before the other window. `other_window_solo_agrees`: the run of
+  `Attempt.other_window_breaks_agree` with the own sending in the plan, where the masks agree.
+  `unnamed_window_agrees`: 32 → 8. Two attempts with a window between them: 8 → 32 → 10 keeps the
+  masks of 8 → 10 and counts one check more; `between_solo_agrees`: with the own sending between
+  the attempts the masks agree on the run 8 → 9 → 10.
+
+Boundaries. More than one window before the attempt, windows after the decision on it and windows
+between two attempts are not covered by a theorem (`between_solo_agrees` is one run). The check
+limit is not modelled by the game; with a limit a window spends budget and the decision on the
+attempt can become `limit`. Confirmations, restarts, a second full tuple under a name and Alice's
+masks are not related. The bounds of the game are not derived for the device's executions.
 
 ## 4. Assumptions that are not theorems
 
@@ -537,7 +591,8 @@ hypothesis of a theorem.
 * No theorem is a statement about the Python or JavaScript programs. The Lean reference
   receiver (section 3.6) is a program about which theorems are stated; its relation to the
   game is proved for the local computation of `land` (section 3.7) and for the first attempts
-  of a session (section 3.8), not for whole executions, and the whole queue of the bench
+  of a session, with one own window of the adversary before the first (sections 3.8 and 3.9),
+  not for whole executions, and the whole queue of the bench
   (eviction by age and number) is not proved.
 * Chains of the joint game have no profile-form theorem: there is no `pilot3_…` instance for
   chains, and the numbers are added over the links.
@@ -611,7 +666,7 @@ section 3.6.
 * Interoperability. `pilot/test_interop.py` runs the Python endpoint against the JavaScript
   implementation; it needs Node.js and is not part of `check.sh`. The JavaScript implementation
   keeps its stores in memory, so storage, restarts and anchors are not checked by it.
-* Reference receiver. `pilot/test_receiver.py` has 39 cases. In all of them the Lean reference
+* Reference receiver. `pilot/test_receiver.py` has 40 cases. In all of them the Lean reference
   receiver (sections 3.6 to 3.8, run as the stream `Landing.windows`) and the Python receiver
   (`link.RoundSets` and
   `Endpoint.receive_round`, the code the bench process runs) get the same envelopes; compared
@@ -624,12 +679,14 @@ section 3.6.
   and the same sender reproduces rounds 8 and 17 of the vectors byte for byte. Two cases keep
   a frame of round 8 from an earlier window: the honest frames that follow are accepted if the
   kept frame is the honest one, and refused in the tested case where it differs in one bit. The JavaScript implementation has
-  no envelope layer and no limits: in the 29 cases without a limit it gets the full sets the
-  Python assembly produced (40 sets in 25 cases), and its decisions, confirmation frames and
+  no envelope layer and no limits: in the 30 cases without a limit it gets the full sets the
+  Python assembly produced (42 sets in 26 cases), and its decisions, confirmation frames and
   final mask names are compared. Every case has a written expectation of the outcome, name
-  and decision of each window; 14 cases also of the counter and the partial names. Two cases
+  and decision of each window; 15 cases also of the counter and the partial names. Two cases
   put a set of the name 9 with a wrong tag before the honest round 8: mask 9 is spent, and
-  round 8 is accepted without a limit and refused at a strict limit of one check. Further
+  round 8 is accepted without a limit and refused at a strict limit of one check. One case puts
+  a set of the name 32, which no place has, before round 8: no mask is spent, the masks are
+  those of round 8 alone, and with strict counting the counter is 2. Further
   tests check that `pilot/Receiver.lean` refuses a configuration of the wrong size, a pair
   with other than two elements and an unreadable file with exit code 2, and prints no part
   of an input value.

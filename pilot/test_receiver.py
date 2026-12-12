@@ -192,6 +192,10 @@ CASES = {
                                  [("complete", 9, "bad_tag"), ("complete", 8, "accepted")]),
     "other_window_then_target_strict": (honest(9) + honest(), 1, True,
                                         [("complete", 9, "bad_tag"), ("complete", 8, "limit")]),
+    # A set under a name no place has (32) spends no mask; with strict counting it still counts
+    # a check. The masks after round 8 are those of round 8 alone.
+    "unnamed_window_then_target": (honest(32) + honest(), None, True,
+                                   [("complete", 32, "no_mask"), ("complete", 8, "accepted")]),
 }
 for order in ((0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)):
     CASES["order_%d%d%d" % order] = ([honest()[j] for j in order], None, False,
@@ -224,6 +228,7 @@ STATE = {
     "loose_skips_a_missing_mask": (1, []),
     "strict_no_children_is_not_counted": (1, []),
     "other_window_then_target_strict": (1, []),
+    "unnamed_window_then_target": (2, []),
     "child_frames_before_parent": (2, []),
     "children_partial_before_parent": (3, []),
     "kept_frame_differs": (1, []),
@@ -395,6 +400,9 @@ class ReceiverTests(unittest.TestCase):
                          roots[2:] + [16, 17])
         self.assertEqual(self.lean["other_window_then_target_strict"]["masks"],
                          roots[:1] + roots[2:])
+        # A window of a name no place has keeps every mask.
+        self.assertEqual(self.lean["unnamed_window_then_target"]["masks"],
+                         roots[1:] + [16, 17])
 
     def test_a_wrong_expectation_is_detected(self):
         # The comparison is not vacuous: a changed decision or a changed mask list in one of
