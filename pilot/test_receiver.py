@@ -186,6 +186,12 @@ CASES = {
     "strict_no_children_is_not_counted": (honest(2 ** 31) + honest(), 1, True,
                                           [("complete", 2 ** 31, "no_children"),
                                            ("complete", 8, "accepted")]),
+    # A set under another root name with a wrong tag spends that mask (9) and one check; the
+    # honest round 8 after it is accepted, or refused at a strict limit of one check.
+    "other_window_then_target": (honest(9) + honest(), None, False,
+                                 [("complete", 9, "bad_tag"), ("complete", 8, "accepted")]),
+    "other_window_then_target_strict": (honest(9) + honest(), 1, True,
+                                        [("complete", 9, "bad_tag"), ("complete", 8, "limit")]),
 }
 for order in ((0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)):
     CASES["order_%d%d%d" % order] = ([honest()[j] for j in order], None, False,
@@ -217,6 +223,7 @@ STATE = {
     "strict_counts_a_missing_mask": (1, []),
     "loose_skips_a_missing_mask": (1, []),
     "strict_no_children_is_not_counted": (1, []),
+    "other_window_then_target_strict": (1, []),
     "child_frames_before_parent": (2, []),
     "children_partial_before_parent": (3, []),
     "kept_frame_differs": (1, []),
@@ -383,6 +390,11 @@ class ReceiverTests(unittest.TestCase):
         self.assertEqual(self.lean["strict_counts_without_mask"]["checks"], 1)
         self.assertEqual(self.lean["loose_counts_a_check"]["checks"], 1)
         self.assertEqual(self.lean["limit_strict"]["checks"], 0)
+        # The window of name 9 spends mask 9 whatever happens to round 8 after it.
+        self.assertEqual(self.lean["other_window_then_target"]["masks"],
+                         roots[2:] + [16, 17])
+        self.assertEqual(self.lean["other_window_then_target_strict"]["masks"],
+                         roots[:1] + roots[2:])
 
     def test_a_wrong_expectation_is_detected(self):
         # The comparison is not vacuous: a changed decision or a changed mask list in one of

@@ -283,8 +283,11 @@ For an adversary that acts on envelopes as section 3.7 of SOUNDNESS.md describes
 change a header it has not read and does not overwrite part of an unread share), the first
 decision on the name of an attempt agrees with the game's local `land` calculation with edits
 chosen from what the adversary read and Bob's device mask, while the name is eligible and the
-check budget lasts. For the first attempts of a session the game reaches that step exactly when
-the attempt is delivered (section 3.8 of SOUNDNESS.md). That the bounds above then hold for the
+check budget lasts. For the first attempt of a session, with the branch without delivery ending
+the plan, the game takes that step exactly when the receiver has a full set of frames under the
+attempt's name, honest or the adversary's own; Bob's masks agree on both sides after two such
+attempts at different roots, one after the other, with no check limit and no other window in
+between (section 3.8 of SOUNDNESS.md). That the bounds above then hold for the
 device's executions needs a composition over whole executions, which is not proved.
 
 For this profile the model states three bounds in the indices `r` and `q` of rule 6: wrong

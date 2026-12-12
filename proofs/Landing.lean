@@ -71,16 +71,18 @@ different: it gives, for each assembled tuple, some edits after the fact.
   is reached, the decision is `landAnswer` with the mask Bob's device holds: acceptance by
   `vAcc`, material from `vTheir`, confirmation from `vReply`, all with the chosen edits.
 * `strategy_edits_from_view` — the same with the order of quantifiers spelled out: for every
-  strategy there is one function from views to edits that serves every attempt.
+  strategy there is one function from views to edits that serves every attempt. Its earlier name
+  `device_strategy_is_land` is kept with the same statement.
 * `others_own`, `window_solo` — frames of other names are the adversary's own frames; a window
   that stops at another name decides on a tuple of own frames. Bob accepts it exactly when the
   tag check of the game's own sending `solo` passes for the sum of the values and the sum of
   the tags (`solo_check`).
 * `planOf`, `planOf_incomplete` — a template of the nodes `start` and `land` that uses one
   number `i` both as the place of the mask in the pool and as the name on the wire, and lands
-  after every start. A session never has one number for both (at the start the places are
-  `0, …, 7` and the names `8, …, 15`), and an attempt that is not delivered is not decided by
-  the device. The plan for the devices is `Attempt.attemptPlan`.
+  after every start. The two numbers have different meanings: at the start the places are
+  `0, …, 7` and the names `8, …, 15`, and later they can be equal for one mask
+  (`Attempt.coincident_numbers`) without one determining the other. An attempt whose name gets no
+  full tuple is not decided by the device. The plan for the devices is `Attempt.attemptPlan`.
 
 ## Frames kept between windows
 
@@ -662,6 +664,21 @@ theorem strategy_edits_from_view (st : State wB) (S : View dB wB m → List (Mov
     window_lands label i hl lo hi routes hash k cfg st S f r d hr ho⟩
 
 include hl lo hi routes in
+/-- The earlier name of `strategy_edits_from_view`, kept for compatibility, with the same
+statement: one function from views to edits such that a window from an empty buffer that decides
+on name `i` decides on the tuple of the attempt after those edits. It says nothing about whether
+the game reaches its step `land`. -/
+theorem device_strategy_is_land (st : State wB) (S : View dB wB m → List (Move dB wB)) :
+    ∃ choose : View dB wB m → Tape (Edit (Wd dB wB)) (m + 1) × Tape (Edit (8 * wB)) (m + 1),
+      ∀ (f : Flight dB wB m) (r : Result dB wB) (d : Decision dB wB),
+        window m (hash k) cfg label [] st (inputsOf label i f (S (viewOf f))) = r →
+        r.outcome = .complete i d →
+        decideRound (m := m) (hash k) cfg st i
+          (landed f (choose (viewOf f)).1 (choose (viewOf f)).2) = (d, r.state) :=
+  ⟨fun v => chooseEdits m label i (S v), fun f r d hr ho =>
+    window_lands label i hl lo hi routes hash k cfg st S f r d hr ho⟩
+
+include hl lo hi routes in
 /-- A window from an empty buffer that stops at another name decides on a tuple of the
 adversary's own frames: the first full tuple of that name among its own bytes. -/
 theorem window_solo (st : State wB) (S : View dB wB m → List (Move dB wB)) (f : Flight dB wB m)
@@ -799,7 +816,7 @@ section Plan
 `taps`, then land under the same number with the edits chosen for the name `i` from the moves for
 the view `start` passes. It uses `i` both as the place in the pool and as the name on the wire,
 and lands after every start. The plan for the devices, with the place and the name separate and
-a branch without `land` when the attempt is not delivered, is `Attempt.attemptPlan`. -/
+a branch `quiet` when the moves give no full tuple of the name, is `Attempt.attemptPlan`. -/
 def planOf {e r q : Nat} (label : Bytes) (i : Nat) (taps : Tape Bool (m + 1))
     (S : View dB wB m → List (Move dB wB))
     (echo : View dB wB m → Bool → Option (BitVec (8 * wB)) → Option (BitVec (8 * wB)))

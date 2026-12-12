@@ -6,19 +6,21 @@ set_option autoImplicit false
 # One attempt of the devices against a plan of the game (stage A2, corrective round)
 
 `Landing.lean` relates Bob's decision on a full tuple to the local computation of the step
-`land`. Its template `Landing.planOf` uses one number for two things that differ: the name of an
-attempt on the wire and the place of its mask in the pool of the game. At the start of a session
-the eight shared masks have the places `0, …, 7` and the names `8, …, 15`; after the first
-attempt the places `8, 9` hold the children of the attempt that landed first, and their names
-depend on that attempt (`16, 17` after the place `0`, `18, 19` after the place `1`). The
-dictionary of names of `Devices.lean` (`Devices.World.names`, `Devices.wstep`) is that
+`land`. Its template `Landing.planOf` uses one number for two things of different meaning: the
+name of an attempt on the wire and the place of its mask in the pool of the game. At the start of
+a session the eight shared masks have the places `0, …, 7` and the names `8, …, 15`; after the
+first attempt the places `8, 9` hold the children of the attempt that landed first, and their
+names depend on that attempt (`16, 17` after the place `0`, `18, 19` after the place `1`). Later
+the two numbers of a mask can be equal (`coincident_numbers`), but one does not determine the
+other. The dictionary of names of `Devices.lean` (`Devices.World.names`, `Devices.wstep`) is that
 correspondence. Here the place and the name are separate, the plan branches on delivery by what
 the adversary can compute, and the masks themselves are followed through the dictionary.
 
 ## Whether the device decides, from the view
 
-`ready m label i moves (m + 1) 0`: on every route some move puts a frame of name `i`. It reads
-the moves and the public parameters only.
+`ready m label i moves (m + 1) 0`: on every route some move puts a frame of name `i`, honest or the
+adversary's own. It reads the moves and the public parameters only; it does not say that the
+honest frames arrived.
 
 * `decision_from_view` — in the stream of windows the bench runs from an empty buffer (`stream`),
   some window decides on name `i` exactly when `ready` holds for the moves `S (viewOf f)`. Windows
@@ -45,7 +47,9 @@ list of Bob's masks on the device with the mask number `j` under the name `8 + j
 `attemptPlan label wire place taps S …` starts the attempt at the place `place` reading `taps`.
 After the start, with the view `v`, it lands the attempt at the same place with the edits chosen
 for the name `wire` when `ready` holds for `S v`, and otherwise goes on with `quiet v`, leaving the
-attempt in flight (`afterStart`). The branch and the edits are computed from the view.
+attempt in flight (`afterStart`). The branch and the edits are computed from the view. The
+continuation `quiet` is free: it may land the attempt itself, and `attemptPlan_incomplete` does
+not prevent that (examples at the end).
 
 * `first_attempt_game` — from the start of a session, the count of the game for this plan is the
   sum over the randomness of the attempt of the count for `afterStart` on the view of the flight
@@ -61,6 +65,10 @@ attempt in flight (`afterStart`). The branch and the edits are computed from the
   (`windows_keep_mask`).
 * `first_attempt_honest` — without a limit, the honest delivery is accepted with the material of
   the attempt's own key.
+* `first_attempt_closed` — with `quiet` ending the plan, the node after the start is `land` at the
+  place exactly when some window of the device's stream decides on the name, whatever the
+  decision (a refusal at the limit included); with the start allowed, the attempt in flight and
+  the mask of the game equal to the device's. This is about the next node only.
 
 ## Bob's masks after `land`
 
@@ -73,16 +81,23 @@ of a name of the dictionary. `startPool` and `landPool` are the pool after the s
   with the check reached, keep the masks in agreement for the dictionary with the two children
   appended, as `Devices.wstep` appends them (`names_after_root`). This covers acceptance, a wrong
   tag and an attempt in flight without Bob's mask.
-* `first_children`, `second_children` — from the start of a session, after the first attempt at a
-  root, and after two attempts at two different roots in either order of landing.
+* `first_children`, `second_children` — from the start of a session, after one pair of the game's
+  `start` and `land` at a root matched with the device's decision on its name, and after two such
+  pairs one after the other at two different roots, in either order; without a check limit for
+  the second, and with no other window between them. Two attempts in flight at once and the link
+  of the second pair to a node of a plan are not covered.
+* `other_window_breaks_agree` — with a window of another name before the decision on the attempt
+  (a wrong tag under the name 9), the device has spent a mask that a plan with only the steps of
+  the attempt keeps: the agreement of all masks fails. With a strict limit of one check the same
+  window turns the decision on the attempt into `limit`.
 
 ## What is not here
 
 * A whole execution as one run of a plan. A window of another name before the first decision on
   the attempt decides on the adversary's own frames; the plan does not put the game's `solo` for
-  it, so the masks are followed only from the initial state into the first decisions
-  (`first_children`, `second_children`). Confirmations, restarts and a second full tuple under a
-  name are not related to the game here.
+  it, so the masks are followed only from the initial state into the first decisions, with no
+  such window (`first_children`, `second_children`, `other_window_breaks_agree`). Confirmations,
+  restarts and a second full tuple under a name are not related to the game here.
 * The limit. The game has no budget of checks; when the device answers `limit`, the plan still
   lands the attempt, and the masks no longer agree. The correspondence holds while the budget
   lasts.
@@ -525,7 +540,8 @@ def attemptPlan {e r q : Nat} (label : Bytes) (wire place : Nat) (taps : Tape Bo
   .start place taps (fun po to => afterStart label wire place S echo next absent quiet (po, to))
     refused
 
-/-- The plan reads at most `m` routes when the taps do and the other branches do. -/
+/-- The plan reads at most `m` routes when the taps do and the other branches do. This puts no
+restriction on what the continuations do; `quiet` may land the attempt. -/
 theorem attemptPlan_incomplete {e r q : Nat} (label : Bytes) (wire place : Nat)
     (taps : Tape Bool (m + 1)) (S : View dB wB m → List (Move dB wB))
     (echo : View dB wB m → Bool → Option (BitVec (8 * wB)) → Option (BitVec (8 * wB)))
@@ -1086,7 +1102,9 @@ theorem getAt_after_root (j p : Nat) (y : Devices.Name)
 
 /-- Without a limit, from the start of a session: after the game's `start` and `land` at the root
 `j1`, then at the root `j2 ≠ j1`, and the device's decisions on the two names in the same order,
-the masks agree. With `j1` and `j2` exchanged this is the other order of landing. -/
+with no other decision between them, the masks agree. With `j1` and `j2` exchanged this is the
+other order of landing. The second start comes after the first `land`: the two attempts are not in
+flight at once. -/
 theorem second_children {K : Type} {dB wB m : Nat} (hash : K → RawB dB wB → BitVec (8 * wB))
     (k : K) (cfg : Config) (nolimit : cfg.limit = none) (pads : List (BitVec (8 * wB)))
     (count : pads.length = 8) (j1 j2 : Nat) (h1 : j1 < 8) (h2 : j2 < 8) (ne : j1 ≠ j2)
@@ -1123,6 +1141,60 @@ theorem second_children {K : Type} {dB wB m : Nat} (hash : K → RawB dB wB → 
     · change 2 * (8 + j1) + 1 ≠ 2 * (8 + j2) ∧ 2 * (8 + j1) + 1 ≠ 2 * (8 + j2) + 1; omega
 
 end Agree
+
+/-! ## The first attempt with the branch without delivery closed -/
+
+section Closed
+
+variable {dB wB m : Nat}
+
+/-- Whether a node of a plan is the step `land` at the place `place`. -/
+def landsAt {d v w c m e r q : Nat} (place : Nat) : VPlan d v w c m e r q → Bool
+  | .land j _ _ _ _ _ => place == j
+  | _ => false
+
+/-- **The first attempt, closed.** At the start of a session, for a place `j` bound to the name
+`wire`, the mask `a` at the place, any check counter, any strategy and the flight the game creates
+from any randomness: the ledger allows the start at `j`, after it the attempt is in flight, Bob's
+half of the cell at `j` is the device's mask under `wire`, and, when the branch without delivery
+ends the plan (`quiet` is `.done`), the node after the start is the step `land` at `j` exactly
+when some window of the device's stream decides on `wire`. That decision may be any, a refusal at
+the limit included. The statement is about the node after the start, not the steps after it;
+with another `quiet` the node may be a `land` without a decision (example below). -/
+theorem first_attempt_closed {K : Type} (hash : K → RawB dB wB → BitVec (8 * wB)) (k : K)
+    (cfg : Config) (label : Bytes) (hl : label.length = 8) (routes : m + 1 ≤ 256)
+    (pads : List (BitVec (8 * wB))) (count : pads.length = 8) (j wire : Nat)
+    (bind : Binds (Devices.winit 8).names j wire) (a : BitVec (8 * wB)) (hp : pads[j]? = some a)
+    (checks : Nat) {e r q : Nat}
+    (echo : View dB wB m → Bool → Option (BitVec (8 * wB)) → Option (BitVec (8 * wB)))
+    (next : View dB wB m → Bool → Option (BitVec (8 * wB)) →
+      VPlan (8 * dB) (8 * wB) (8 * wB) (8 * wB) m e r q)
+    (absent : View dB wB m → VPlan (8 * dB) (8 * wB) (8 * wB) (8 * wB) m e (r + 1) q)
+    (taps : Tape Bool (m + 1)) (P : Tape (BitVec (Wd dB wB)) (m + 1))
+    (sm : Tape (BitVec (8 * wB)) m) (S : View dB wB m → List (Move dB wB)) :
+    Await.mayStart (Resume.init 8) [] j = true ∧
+    Await.inAir (Resume.init 8) [j] j = true ∧
+    (Resume.look (none, none) j (startPool j (commonPool pads))).2 =
+      maskOf (numbered 8 pads) wire ∧
+    landsAt j (afterStart label wire j S echo next absent (fun _ => .done)
+        (viewOf (flightOf hash k a taps P sm))) =
+      appears wire (stream m (hash k) cfg label ⟨numbered 8 pads, checks⟩
+        (inputsOf label wire (flightOf hash k a taps P sm)
+          (S (viewOf (flightOf hash k a taps P sm))))) := by
+  have bj := binds_init j wire bind
+  have ok := (initial_root pads count j bj.1).2.2.1
+  rw [commonPool_length, count] at ok
+  have node := first_attempt_node pads j wire bind a hp (fun _ => none)
+    (flightOf hash k a taps P sm)
+  refine ⟨ok, node.1, node.2.2.1.trans node.2.2.2.symm, ?_⟩
+  have dec := decision_from_view (hash k) cfg label ⟨numbered 8 pads, checks⟩ wire hl
+    (by omega) (by omega) routes S (flightOf hash k a taps P sm)
+  unfold stream
+  rw [dec]
+  unfold afterStart
+  split <;> simp_all only [landsAt, beq_self_eq_true, Bool.not_eq_true]
+
+end Closed
 
 /-! ## Examples -/
 
@@ -1175,7 +1247,7 @@ example : ready 1 lab 8 ([] : List (Move 1 1)) 2 0 = false := rfl
 example : ready 1 lab 8 (honestMoves (dB := 1) (wB := 1) 1 0) 2 0 = false := rfl
 example : ready 1 lab 8 (honestMoves (dB := 1) (wB := 1) 2 0) 2 0 = true := rfl
 
--- Without delivery the plan does not land the attempt.
+-- Without delivery the node after the start is `quiet`.
 example {e r q : Nat} (echo : View 1 1 1 → Bool → Option (BitVec 8) → Option (BitVec 8))
     (next : View 1 1 1 → Bool → Option (BitVec 8) → VPlan 8 8 8 8 1 e r q)
     (absent quiet : View 1 1 1 → VPlan 8 8 8 8 1 e (r + 1) q) :
@@ -1209,6 +1281,76 @@ example : (stream 1 zeroHash ⟨none, true⟩ lab ⟨[(8, 1)], 0⟩
     (inputsOf lab 8 toy (honestMoves 2 0))).map code = [(8, 3)] := by decide
 example : (stream 1 zeroHash ⟨none, true⟩ lab ⟨[(8, 0)], 0⟩
     (inputsOf lab 8 toy (honestMoves 1 0))).map code = [(0, 0)] := by decide
+
+-- Without delivery, `quiet` ending the plan gives no `land`; a free `quiet` may itself be a
+-- `land` at the same place, and the plan still reads at most one route of two.
+example (v : View 1 1 1) :
+    landsAt 0 (afterStart (dB := 1) (wB := 1) (m := 1) (e := 0) (r := 0) (q := 0) lab 8 0
+      (fun _ => []) (fun _ _ z => z) (fun _ _ _ => .done) (fun _ => .done) (fun _ => .done) v) =
+      false ∧
+    landsAt 0 (afterStart (dB := 1) (wB := 1) (m := 1) (e := 0) (r := 0) (q := 0) lab 8 0
+      (fun _ => []) (fun _ _ z => z) (fun _ _ _ => .done) (fun _ => .done)
+      (fun _ => .land 0 (AuthRound.untouched 40 2) (AuthRound.untouched 8 2) (fun _ z => z)
+        (fun _ _ => .done) .done) v) = true :=
+  ⟨rfl, rfl⟩
+example : (attemptPlan (dB := 1) (wB := 1) (m := 1) (e := 0) (r := 0) (q := 0) lab 8 0 toy.taps
+    (fun _ => []) (fun _ _ z => z) (fun _ _ _ => .done) (fun _ => .done)
+    (fun _ => .land 0 (AuthRound.untouched 40 2) (AuthRound.untouched 8 2) (fun _ z => z)
+      (fun _ _ => .done) .done) .done).Incomplete := by
+  apply attemptPlan_incomplete
+  · decide
+  · intro _ _ _; trivial
+  · intro _; trivial
+  · intro _; exact ⟨fun _ _ => trivial, trivial⟩
+  · trivial
+
+/-- The place and the name of a mask can coincide in value later in a session: when the root
+places `1, 2, 3, 4, 0` land in that order, the place 16 holds the first child of the root 0,
+whose name is 16. The two numbers still have different meanings. -/
+theorem coincident_numbers :
+    Binds (Devices.wrun (Devices.winit 8) [.attempt 1 true, .attempt 2 true, .attempt 3 true,
+      .attempt 4 true, .attempt 0 true]).names 16 16 :=
+  ⟨.kid (.root 0) false, by decide, rfl⟩
+
+/-- Eight shared one-byte masks for the small examples; the mask of the name 9 differs from the
+others. -/
+def pads8 : List (BitVec 8) := [0, 1, 0, 0, 0, 0, 0, 0]
+
+/-- The device's stream from the eight masks `pads8`: own frames of the name 9 on both routes,
+then the honest frames of the attempt under the name 8. -/
+def otherRun (cfg : Config) : List (Result 1 1) :=
+  stream 1 zeroHash cfg lab ⟨numbered 8 pads8, 0⟩ (inputsOf lab 8 toy otherFirst)
+
+/-- The game's pool after the steps `start` and `land` at the place 0 alone, with the edits
+chosen for the name 8. -/
+def targetPool : List (MCell 8) :=
+  landPool (g := 24) (fun _ : Unit => zeroHash) () (startPool 0 (commonPool pads8)) 0 toy
+    (chooseEdits 1 lab 8 otherFirst).1 (chooseEdits 1 lab 8 otherFirst).2 true
+
+-- A window of the name 9 with a wrong tag before the attempt 8: without a limit the device
+-- spends the mask 9 and accepts 8; with a strict limit of one check it refuses 8 with `limit`.
+example : (otherRun ⟨none, true⟩).map code = [(9, 3), (8, 4)] := by decide
+example : (otherRun ⟨some 1, true⟩).map code = [(9, 3), (8, 1)] := by decide
+example : maskOf (stateAfter ⟨numbered 8 pads8, 0⟩ (otherRun ⟨none, true⟩)).masks 9 = none := by
+  decide
+example : (Resume.look (none, none) 1 targetPool).2 = some 1 := by decide
+
+/-- A window of another name between the start of a session and the attempt breaks the agreement
+of all masks with a plan that has only the steps of the attempt: the device has spent the mask 9,
+the pool of the game still holds it at the place 1. `first_children` and `second_children` have
+no such window. -/
+theorem other_window_breaks_agree :
+    ¬ Agree ((Devices.winit 8).names ++ [.kid (.root 0) false, .kid (.root 0) true]) targetPool
+      (stateAfter ⟨numbered 8 pads8, 0⟩ (otherRun ⟨none, true⟩)).masks := by
+  intro A
+  have e := A.1 1 (.root 1) (by decide)
+  change maskOf (stateAfter ⟨numbered 8 pads8, 0⟩ (otherRun ⟨none, true⟩)).masks 9 =
+    (Resume.look (none, none) 1 targetPool).2 at e
+  have h9 : maskOf (stateAfter ⟨numbered 8 pads8, 0⟩ (otherRun ⟨none, true⟩)).masks 9 = none := by
+    decide
+  have h1 : (Resume.look (none, none) 1 targetPool).2 = some 1 := by decide
+  rw [h9, h1] at e
+  cases e
 
 end Examples
 
