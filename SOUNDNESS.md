@@ -31,8 +31,8 @@ four parts, all run by `bash scripts/check.sh`.
    check is incomplete.
 4. Bench steps (section 6), which do not bear on the proofs.
 
-In the last complete run the axiom audit covered 10 222 declarations and nanoda re-checked
-3 564 of 3 564 public theorems.
+In the last complete run the axiom audit covered 10 643 declarations and nanoda re-checked
+3 695 of 3 695 public theorems.
 
 The trusted base is therefore: the Lean kernel or, independently, the nanoda kernel; the three
 axioms above; the Lean elaborator only insofar as it produced the terms that the kernels check;
@@ -288,6 +288,48 @@ variants in which a late answer matches is at most `(p + 3r)/2^c` per kind of la
 accepted attempt this bounds the joint event "accepted and matched", not a conditional
 probability.
 
+### 3.6 The executable reference receiver
+
+`proofs/Receiver.lean` defines `Receiver.window`, a function Bob's device can run on the bytes
+it receives, and its instance `Receiver.pilot3Receiver` for `IC-PILOT-3` (three routes,
+1,024-byte blocks, 8-byte tags, the Toeplitz round hash `Receiver.pilot3Hash`). The bench runs
+the instance with `lake env lean --run pilot/Receiver.lean`. The input is, for each envelope,
+the number of the input it arrived on and its bytes; parsing, assembly and the decision happen
+inside the function.
+
+* Format. `Receiver.parse_encode` and `Receiver.parse_sound`: an envelope parses as a route frame
+  exactly when it is the canonical envelope of that frame, it arrived on the route it names,
+  which is one of the session's routes, its name is in `[8, 2^32)` and the label has 8 bytes.
+  Every other envelope leaves the buffer unchanged. `Receiver.frame_name`: the accepted names
+  are those of `Pilot.decodeName`; whether a name can start a round (below `2^31`) is checked in
+  the decision, not in the format. `Receiver.raw_fields`: the issued fields are the byte ranges
+  of section 5 of `pilot/SPEC.md`.
+* Assembly and window. `Receiver.window_incomplete` and `Receiver.window_complete` (stated for the
+  instance as `Receiver.pilot3_incomplete`, `pilot3_complete`): for every sequence of inputs,
+  the function either consumes them all without a full set and changes nothing in Bob's state,
+  or stops at the first input after which some set is full; the set is `Frames.gather` of the
+  frames that parsed (first frame per name and route, `Frames.firstOn`); the decision and the
+  new state are those of `Receiver.decideRound`; the buffer left represents the arrived frames
+  without that name.
+* Decision. `Receiver.decide_check`: when the check is reached, the decision is
+  `Pilot.receiveVeiled` with Bob's mask on the value shares and the tag shares; a mismatch spends
+  the mask, a match issues the material, answers with the name followed by the confirmation
+  string and stores the child masks. `Receiver.decide_noChildren`, `decide_limit_strict`,
+  `decide_noMask`, `decide_limit_loose` give the refusals; `Receiver.decide_accepted_iff` the exact
+  condition of acceptance. `Receiver.window_honest` and `pilot3_honest`: an honest round is
+  accepted, so these hypotheses are reachable at the real widths.
+
+Boundaries. One window: the function has no time, no eviction of partial sets and no bound on
+their number; the bench drops partial sets by age and number, which is not covered. Bob's state
+is his round masks and his check counter; durable storage, the anchor and restarts are outside.
+The round hash is `Toeplitz.hash` with the key bits used by `pilot/Vectors.lean`; that this is the
+hash of section 4 of the specification is established by the reference vectors. Nothing here
+relates the decision to the game (`Veil.vAcc`, `vTheir`, `vReply`); `Frames.receive_accepts` and
+`receive_material` do that only for sets that are the packets of an attempt after the edits.
+Trusted: the Lean compiler and the interpreter behind `lake env lean --run`, the harness in
+`pilot/Receiver.lean` that turns hexadecimal test input into bytes and prints the results, the
+operating system and the transport.
+
 ## 4. Assumptions that are not theorems
 
 ### 4.1 Conditions on the site
@@ -337,7 +379,9 @@ hypothesis of a theorem.
 
 ## 5. What is not proved, and known limits
 
-* No theorem is a statement about the bench programs.
+* No theorem is a statement about the Python or JavaScript programs. The Lean reference
+  receiver (section 3.6) is a program about which theorems are stated; its relation to the
+  game and the whole queue of the bench (eviction by age and number) are not proved.
 * Chains of the joint game have no profile-form theorem: there is no `pilot3_…` instance for
   chains, and the numbers are added over the links.
 * For chains, the comparison world for supplied keys is an average over value tuples. There is no
@@ -408,6 +452,13 @@ tests. Its relation to the model is by vectors and tests, not by proof.
 * Interoperability. `pilot/test_interop.py` runs the Python endpoint against the JavaScript
   implementation; it needs Node.js and is not part of `check.sh`. The JavaScript implementation
   keeps its stores in memory, so storage, restarts and anchors are not checked by it.
+* Reference receiver. `pilot/test_receiver.py` gives the same envelopes to the Lean reference
+  receiver (section 3.6), to the Python receiver (`link.RoundSets` and
+  `Endpoint.receive_round`, the code the bench process runs) and, for the full sets and
+  without limits, to the JavaScript implementation; decisions, confirmation frames, the masks
+  held afterwards, the counter and the partial sets must agree and equal a written
+  expectation. This establishes agreement on those inputs; the proof covers only the Lean
+  function.
 * Classification. `pilot/TRANSITIONS.md` lists every transition of the game and every device
   action and marks each as a theorem of the model, an engineering rule with a test, or open.
 

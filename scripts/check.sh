@@ -8,6 +8,8 @@
 #      line.
 #   4. Reference frames from Lean are compared with the stored ones and with the Python code.
 #   5. Bench of two processes with three routes: delivery and failure scenarios.
+#   6. The Lean reference receiver of IC-PILOT-3 against the Python receiver (and the
+#      JavaScript implementation, if node is present) on the same envelopes.
 #
 # The result counts only with exit code 0.
 set -euo pipefail
@@ -83,5 +85,8 @@ lake env lean --run pilot/Vectors.lean | "$PY" -B pilot/test_pilot.py --from-lea
 
 echo "== 5. Two processes, three routes: delivery, delays, restarts, corruption"
 "$PY" -B pilot/test_link.py
+
+echo "== 6. The Lean reference receiver against the Python receiver on the same bytes"
+"$PY" -B pilot/test_receiver.py
 
 echo "== Check passed"

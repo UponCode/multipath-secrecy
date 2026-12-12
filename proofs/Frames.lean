@@ -50,8 +50,9 @@ the step `land`. That the assembled tuple is exactly such is not asserted by a t
 description of what the adversary did (`deliver_setAll` says only that edits exist for any
 tuple).
 
-What is not here. That the bench program executes exactly the rule `firstOn` is checked by the
-scenarios of `pilot/test_link.py`, not by a theorem. An incomplete tuple is not a step of the
+What is not here. That the Python bench program executes exactly the rule `firstOn` is checked
+by the scenarios of `pilot/test_link.py` and by the comparison with the executable reference
+receiver of `Receiver.lean`, which is proved to execute it; not by a theorem about Python. An incomplete tuple is not a step of the
 game: in the game an attempt is delivered whole or not delivered. The storage time of an
 incomplete tuple and the eviction of tuples from the receiver's memory are not part of the rule:
 after an incomplete tuple is discarded, the next frames of the same name start the tuple anew,

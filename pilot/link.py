@@ -438,6 +438,54 @@ def send_file(store, routes, source, timeout=2.0, retries=16, linger=10.0, stop_
     return finish("sent; no report from the receiver", 5)
 
 
+class RoundSets:
+    """Bob's volatile route frames per name: the first frame seen on each route (SPEC, section 7).
+
+    `offer` takes the kind, the input route and the frame of one opened envelope of kind 1 or 2
+    and returns the complete set of its name, which then leaves the buffer, or None. A new name
+    evicts the oldest partial set when `max_pending` sets are kept; dropping a set by age is
+    left to the caller. The Lean reference receiver (`proofs/Receiver.lean`) is compared with
+    this class and `Endpoint.receive_round` by `test_receiver.py`.
+    """
+
+    def __init__(self, profile, stats, max_pending=64):
+        self.profile, self.stats, self.max_pending = profile, stats, max_pending
+        self.pending = {}
+
+    def offer(self, kind, route, frame):
+        veiled = self.profile.veiled
+        if kind == KIND_HEADER and route != 0:
+            self.stats["misrouted_frames"] += 1
+            return None
+        if kind == KIND_HEADER and veiled:
+            self.stats["malformed_frames"] += 1   # a veiled profile has no public round header
+            return None
+        try:
+            name, _ = parse_frame(frame, self.profile.tag if kind == KIND_HEADER
+                                  else self.profile.share)
+        except ValueError:
+            self.stats["malformed_frames"] += 1
+            return None
+        pending = self.pending
+        entry = pending.get(name)
+        if entry is None:
+            if len(pending) >= self.max_pending:
+                del pending[min(pending, key=lambda key: pending[key]["since"])]
+                self.stats["partial_rounds_evicted"] += 1
+            entry = pending[name] = {"header": None,
+                                     "shares": [None] * self.profile.routes,
+                                     "since": time.perf_counter()}
+        if kind == KIND_HEADER:
+            if entry["header"] is None:
+                entry["header"] = frame
+        elif entry["shares"][route] is None:
+            entry["shares"][route] = frame
+        if (entry["header"] is None and not veiled) or None in entry["shares"]:
+            return None
+        del pending[name]
+        return RoundFrames(entry["header"] or b"", tuple(entry["shares"]))
+
+
 def receive_records(store, routes, out_dir, records=1, idle=30.0, hold=2.0, max_pending=64,
                     stop_after=None, anchor=None, rounds=None):
     """Receiver process: collect shares per attempt, verify, and publish complete records.
@@ -455,7 +503,8 @@ def receive_records(store, routes, out_dir, records=1, idle=30.0, hold=2.0, max_
     links = open_links(routes, "bob", endpoint.profile.routes)
     session = endpoint.session
     stats = Counter()
-    pending = {}
+    sets = RoundSets(endpoint.profile, stats, max_pending)
+    pending = sets.pending
     began = time.perf_counter()
     published = endpoint.published()
     target = published + records
@@ -467,38 +516,11 @@ def receive_records(store, routes, out_dir, records=1, idle=30.0, hold=2.0, max_
         stats["bytes_route_%d" % route] += len(data)
 
     def round_frame(kind, route, frame):
-        veiled = endpoint.profile.veiled
-        if kind == KIND_HEADER and route != 0:
-            stats["misrouted_frames"] += 1
-            return
-        if kind == KIND_HEADER and veiled:
-            stats["malformed_frames"] += 1   # a veiled profile has no public round header
+        frames = sets.offer(kind, route, frame)
+        if frames is None:
             return
         try:
-            name, _ = parse_frame(frame, endpoint.profile.tag if kind == KIND_HEADER
-                                  else endpoint.profile.share)
-        except ValueError:
-            stats["malformed_frames"] += 1
-            return
-        entry = pending.get(name)
-        if entry is None:
-            if len(pending) >= max_pending:
-                del pending[min(pending, key=lambda key: pending[key]["since"])]
-                stats["partial_rounds_evicted"] += 1
-            entry = pending[name] = {"header": None,
-                                     "shares": [None] * endpoint.profile.routes,
-                                     "since": time.perf_counter()}
-        if kind == KIND_HEADER:
-            if entry["header"] is None:
-                entry["header"] = frame
-        elif entry["shares"][route] is None:
-            entry["shares"][route] = frame
-        if (entry["header"] is None and not veiled) or None in entry["shares"]:
-            return
-        del pending[name]
-        try:
-            ack = endpoint.receive_round(RoundFrames(entry["header"] or b"",
-                                                     tuple(entry["shares"])))
+            ack = endpoint.receive_round(frames)
         except ValueError:
             ack = None
         except SessionLimit:

@@ -64,6 +64,7 @@ import FreshTwo
 import FreshMade
 import JointTwo
 import JointChain
+import Receiver
 
 /-!
 # Axiom audit
@@ -90,7 +91,8 @@ def projectModules : List Name :=
     `Records, `Defer, `Publish, `LateAck, `Probe, `Await, `Veil,
     `Conceal, `Frames, `Carry, `Supply, `Agree, `Stage, `Chain, `Transfer, `Rule, `Ticket,
     `Rollover, `ChainBad, `Adaptive, `Compose, `Spare, `Handout, `Recall, `Late,
-    `LateAcc, `Routes, `Settle, `Known, `Joint, `Mark, `Ask, `Fresh, `FreshTwo, `FreshMade, `JointTwo, `JointChain]
+    `LateAcc, `Routes, `Settle, `Known, `Joint, `Mark, `Ask, `Fresh, `FreshTwo, `FreshMade, `JointTwo, `JointChain,
+    `Receiver]
 
 /-- The allowed axioms. The list is not extended. -/
 def allowedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]

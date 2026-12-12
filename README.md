@@ -38,6 +38,7 @@ namespace `Retry.<Module>`.
 | `JointChain.joint_sessions_both` | The joint adversary (chooses routes one by one by what it has read, brings late answers, records what it read) over a chain of any number of sessions; two-sided. | sum of `19r + 3q + 4(p + 3r)` and `60r + 10q + γ + 4(p + 3r)`, over `2^(w+1)` |
 | `JointChain.joint_chain_bad` | Bad outcome anywhere in a chain of the joint game; a matched late answer counts as far as a bounded payoff parameter counts it. | sum of `11r + 2q + 2(p + 3r)` and `60r + 10q + γ + 2(p + 3r)`, over `2^(w+1)` |
 | `JointChain.joint_spare_chain` | Key supply in a chain of the joint game, against the average over a list of valid value tuples; two-sided. | the bound of `joint_sessions_both` |
+| `Receiver.pilot3_complete`, `Receiver.parse_sound`, `Receiver.decide_check` | An executable Lean receiver of `IC-PILOT-3` for one assembly window. On arbitrary input bytes it accepts as route frames exactly the canonical envelopes of the specified format, keeps the first frame per name and route as `Frames.firstOn` and `gather` do, and decides on the first full set as `Pilot.receiveVeiled` does; an honest round is accepted at the real widths (`Receiver.pilot3_honest`). The bench runs this very function. | functional correctness, no bound |
 
 `γ` is the coefficient of the added term `γ/2^(w+1)` for a receipt named before its issue; it
 satisfies `2·a·2^(w+1) ≤ γ·2^κ`, where `a` bounds the number of guesses and the receipt mask has
@@ -65,8 +66,11 @@ the adversary without saying so in a hypothesis.
 
 ## What is not claimed
 
-No statement about the bench programs follows from the proofs: they are tied to the model by
-test vectors and tests only. No chain theorem has a ready form for a profile; the numbers are
+No statement about the Python or JavaScript programs follows from the proofs: they are tied to
+the model by test vectors and tests only. The Lean reference receiver is proved to compute the
+frame parsing, the assembly and the local decision of the model; its decisions are not yet
+related to the steps of the game, and its agreement with the Python receiver is tested, not
+proved. No chain theorem has a ready form for a profile; the numbers are
 added per session. For chains, the comparison world for supplied keys is an average, not an
 explicit game, and whether an explicit game exists for the comparison with values without
 tickets is open. Timing, frame sizes, availability, keys at rest, side channels and the
@@ -77,8 +81,9 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 
 | Path | Content |
 | --- | --- |
-| `proofs/` | The Lean development: 65 modules and `Audit.lean`. Each module header states what is proved, the model or assumptions, and what is not here. |
+| `proofs/` | The Lean development: 66 modules and `Audit.lean`. Each module header states what is proved, the model or assumptions, and what is not here. |
 | `proofs/Audit.lean` | Axiom audit over all project declarations. |
+| `proofs/Receiver.lean` | The executable reference receiver and the proofs of what it computes, from envelope bytes to Bob's decision. |
 | `pilot/SPEC.md` | Byte-level device specification of `IC-PILOT-3` and of the profiles `IC-PILOT-4` (two routes) and `IC-PILOT-5` (128-bit tags). |
 | `pilot/TRANSITIONS.md` | Every step of the game and every device action, classified as theorem, engineering rule with a test, or open. |
 | `pilot/README.md` | How to run the bench; scenarios and measurements, including the yield of a key reserve by batch size and the wire volume without status frames. |
@@ -86,6 +91,7 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 | `pilot/independent/ic3.js` | Second implementation, written from `SPEC.md` and the vector files. |
 | `pilot/Vectors.lean`, `pilot/vectors*.json` | Generator of reference bytes from the Lean definitions, and the stored vectors. |
 | `pilot/test_pilot.py`, `pilot/test_link.py`, `pilot/test_interop.py` | Endpoint and vector tests, two-process scenarios, interoperability with the second implementation. |
+| `pilot/Receiver.lean`, `pilot/test_receiver.py` | The bench entry that runs the reference receiver on envelope bytes, and the comparison with the Python receiver and, where its interface allows, the JavaScript implementation on the same envelopes. |
 | `scripts/check.sh` | The full check; `scripts/ExportArgs.lean` is its helper. |
 | `lakefile.toml`, `lean-toolchain` | Build configuration; warnings are errors. |
 
@@ -93,7 +99,8 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 
 Install Lean through [elan](https://github.com/leanprover/elan); `lean-toolchain` pins
 `leanprover/lean4:v4.36.0`. Python 3.8 or later is needed for the bench; Node.js only for
-`pilot/test_interop.py`, which skips its cases without it and is not part of `check.sh`.
+`pilot/test_interop.py`, which skips its cases without it and is not part of `check.sh`, and
+for the JavaScript part of `pilot/test_receiver.py`, which is skipped without it.
 
 ```sh
 lake build            # all modules, warnings as errors, then the axiom audit
@@ -106,12 +113,15 @@ bash scripts/check.sh # the full check
 (as `Lean.ofReduceBool`) are rejected as well; an
 independent re-check of every public theorem and its dependencies by the nanoda kernel, using
 `leanexport` and `nanoda_bin` from the toolchain's `bin` directory; the comparison of the bytes
-generated by Lean with the stored vectors and with the Python code; the two-process scenarios.
+generated by Lean with the stored vectors and with the Python code; the two-process scenarios;
+the reference receiver against the Python receiver on the same envelopes. To run the reference
+receiver alone: `lake env lean --run pilot/Receiver.lean CASES.json` (the input format is in
+the header of `pilot/Receiver.lean`).
 
 The check counts only with exit code 0. Exit code 2 means that `nanoda_bin` was not found: the
 independent re-check was skipped and the check is incomplete. In the last complete run the axiom
-audit covered 10 222 declarations, nanoda re-checked 3 564 of 3 564 public theorems, and the bench
-passed 127 endpoint and vector tests and 60 two-process tests.
+audit covered 10 643 declarations, nanoda re-checked 3 695 of 3 695 public theorems, and the bench
+passed 127 endpoint and vector tests, 60 two-process tests and 6 reference-receiver tests.
 
 ## Status
 
