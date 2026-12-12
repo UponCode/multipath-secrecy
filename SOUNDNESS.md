@@ -694,7 +694,50 @@ attempt (the list can be empty; `all_seven` shows that seven is reached): it
 bounds the own sendings of the game, not the receiver's checks, its counter, its work or the inputs
 it reads, and the receiver still runs every window. Windows after the decision on the attempt,
 several attempts, the check limit, confirmations, restarts and Alice's masks are not related, and
-no bound of the game is transferred to the device's executions.
+no bound of the game is transferred to the device's executions; section 3.13 carries one bound
+to one event of the reference receiver.
+
+### 3.13 A bound on acceptance under another name before the target decision
+
+`proofs/ForeignBound.lean` bounds one event of the reference receiver. The setting is that of
+sections 3.11 and 3.12: the first root attempt of a session, an empty initial buffer, no check
+limit, a label of 8 bytes, at most 256 routes, and a strategy fixed before any secret is drawn that
+chooses its whole list of moves from the view of this attempt. In addition the eight shared masks
+are drawn independently and uniformly, and the adversary has no other information about them.
+
+* The event. `ForeignBound.before wire rs` is the stream up to the first completed decision under
+  the target's name `wire`, rejected or accepted, or the whole stream without one.
+  `foreignHit wire rs` holds when some decision of that prefix is accepted
+  (`foreignHit_iff_exists`). It is defined on the receiver's output only. Examples: two sets of 9
+  rejected and then 10 accepted before the target is in the event; 10 accepted with the target
+  incomplete is in the event; the target rejected and then 10 accepted is not; the target
+  accepted is not, whatever its material.
+* The link. `hit_iff`: on the flight the game's `start` creates, the event holds exactly when
+  `walk` of the shorter plan of section 3.12 stops at a passing own sending, with or without
+  delivery. `hitMass` counts the outcomes with the event over the round hash keys, the eight masks,
+  the value shares and the tag-splitting masks; `count_all` and `total` count all outcomes.
+* Through the game. `hit_le_game`: the count of the event is at most the count of `Veil.veilSum`
+  with the verdict `badH` for the shorter plan. `toeplitz_transfer`: with the Toeplitz round hash,
+  uniform keys and a plan that reads at most `m` routes of `m + 1`, `Ticket.toeplitz_bad` with
+  `e = 1`, `r = 8` (seven own sendings and one step for `land`) and `q = 0` gives a fraction at
+  most `48 / 2^t` for a tag of `t` bits.
+* Directly. `one_guess`: the mask at a place other than the target's equals a given function of the
+  target's mask for one mask in `2^t`. `walk_guess`: an acceptance needs Bob's mask at some place
+  to equal the first sending's guess for that place; a repeat after a rejection gets no second
+  chance. `fixed_flight`: for a fixed hash key, value shares and tag-splitting masks, the fraction
+  of mask choices with the event is at most `7 / 2^t`, a sum over the seven other places that needs
+  no independence of the acceptances; any routes may be read, since the other masks do not enter
+  the view of this attempt. `seven_bound` averages over any list of keys; `pilot3_foreign` gives
+  `2^64 · hitMass ≤ 7 · total` for `IC-PILOT-3` with the reference hash and any fixed key.
+
+Boundaries. The two bounds, `48 / 2^64` and `7 / 2^64` for `IC-PILOT-3`, are for one event and are
+not added. The event excludes an acceptance under the target's name (with material other than
+Alice's or not), an acceptance after the first target decision, several attempts, the check
+limit, confirmations, restarts and secrecy. The bound is over the whole experiment; a bound
+conditioned on non-delivery or any other event the adversary chooses is not proved. That a device
+draws its masks independently and uniformly and keeps them from the adversary is an assumption;
+the Python and JavaScript receivers are related to the Lean reference by tests only. Reading all
+routes is allowed for this event only; it is not claimed safe for anything else.
 
 ## 4. Assumptions that are not theorems
 
@@ -748,9 +791,9 @@ hypothesis of a theorem.
 * No theorem is a statement about the Python or JavaScript programs. The Lean reference
   receiver (section 3.6) is a program about which theorems are stated; its relation to the
   game is proved for the local computation of `land` (section 3.7) and for the first attempts
-  of a session, with one own window of the adversary before the first decision on the target
-  (sections 3.8, 3.9, 3.11 and 3.12),
-  not for whole executions, and the whole queue of the bench
+  of a session, with any number of own windows of the adversary before the first decision on the
+  target (sections 3.8, 3.9, 3.11 and 3.12), and one probability bound is carried to one event of
+  its output (section 3.13); not for whole executions, and the whole queue of the bench
   (eviction by age and number) is not proved.
 * Chains of the joint game have no profile-form theorem: there is no `pilot3_…` instance for
   chains, and the numbers are added over the links.

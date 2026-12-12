@@ -298,8 +298,10 @@ Against one plan with a budget fixed before the view, an accepted foreign set gi
 stop at the forged state, and otherwise the masks agree after the own sendings and after the target
 lands (section 3.11). A shorter plan with a `start`, at most seven own sendings (the first at
 each other root place) and one step for `land` reaches the same first passing sending, ledger and
-pool (section 3.12); seven bounds the plan's own sendings, not the receiver's checks. That the
-bounds above then hold for the device's executions needs a
+pool (section 3.12); seven bounds the plan's own sendings, not the receiver's checks. For one
+event of the reference receiver, an acceptance under another name before the first decision on
+the first root attempt, the probability is at most `7 / 2^64` with eight independent uniform
+masks (section 3.13). That the bounds above hold for the device's executions in general needs a
 composition over whole executions, which is not proved.
 
 For this profile the model states three bounds in the indices `r` and `q` of rule 6: wrong
