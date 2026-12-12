@@ -7,9 +7,12 @@ set_option autoImplicit false
 
 `Stray.lean` relates one own window of the adversary, before the first decision on the attempt, to
 the game. Here any finite number of windows is followed on the device's side: what each window
-decides on, which frames stay in the buffer, how the inputs consumed and the inputs left relate,
-and what the adversary can compute of it from its moves. Nothing here is about the game or its
-plan (stage A3.2b), and no check limit is needed for these results.
+decides on, which frames stay in the buffer, how the inputs consumed and the inputs left relate, and
+what the adversary can compute of it from its moves. From its moves and the public parameters, the
+adversary can compute the ordered names of completed sets and the contents of every non-target set.
+Bob's decisions on those sets are reproduced by `runDecide` given his initial state, hash function
+and configuration. Nothing here is about the game or its plan (stage A3.2b), and no check limit is
+needed for these results.
 
 ## The scan
 
@@ -18,14 +21,18 @@ which the tuple of its name is full, it records that name and tuple, drops the f
 from the kept list, and goes on. Frames still to come are not touched, so a later set of the same
 name is scanned again.
 
-* `tuples_step` — one window from a buffer that represents frames none of whose tuples is full:
-  it consumes at least one and at most all inputs, the scan begins with its name and tuple, on
-  which Bob decides, and goes on from the kept frames without that name and the inputs not
+* `tuples_step` — one window that decides, from a buffer that represents frames none of whose tuples
+  is full: it consumes at least one and at most all inputs, the scan begins with its name and tuple,
+  on which Bob decides, and goes on from the kept frames without that name and the inputs not
   consumed; the buffer left represents those kept frames. The count of consumed inputs includes
   inputs that do not parse.
-* `windows_trace`, `stream_trace` — the names, decisions and Bob's states of all the windows, in
-  order, are Bob's decisions one after another on the tuples of the scan (`decisions`,
-  `runDecide`), from any such buffer and from the empty one.
+* `windows_trace`, `stream_trace` — the names, decisions and Bob's states of the completed
+  windows, in order, are Bob's decisions one after another on the tuples of the scan
+  (`decisions`, `runDecide`), from any such buffer and from the empty one.
+
+Each completed window consumes at least one input and contributes one decision. A final
+incomplete window contributes none. The buffer retains partial sets from consumed inputs. The
+unconsumed suffix is passed separately to the next window.
 
 ## The scan from the view
 
@@ -42,10 +49,13 @@ moves and the public parameters only.
 * `before_target` — when the windows `pre` decide on other names and the next window decides first
   on `i`: the scan splits at an entry of `i`; its part before has one entry per window of `pre`,
   none of the name `i`; the windows of `pre` are Bob's decisions on those tuples; the adversary
-  computes all of them from its moves; `ready` holds; and the decision on `i` is on the tuple of
-  the attempt after the edits chosen from the moves, with Bob's state after `pre`.
-* `no_target`, `no_target_quiet` — when `ready` fails, no window decides on `i`, the whole scan is
-  computable from the moves, and the plan of one attempt takes its terminal branch `quiet`.
+  computes the names and the tuples from its moves, not the decisions; `ready` holds; and the
+  decision on `i` is on the tuple of the attempt after the edits chosen from the moves, with Bob's
+  state after `pre`.
+* `no_target`, `no_target_quiet`, `no_target_done` — when `ready` fails, no window decides on `i`,
+  every name and tuple of the scan is computable from the moves, and `afterStart` returns
+  `quiet v`. With `quiet` fixed to `fun _ => .done`, the single-attempt plan ends there; a free
+  `quiet` may still land.
 
 ## Examples
 
@@ -606,9 +616,9 @@ theorem before_target {K : Type} (hash : K → RawB dB wB → BitVec (8 * wB)) (
   · exact stream_lands label pi hl lo hi routes hash k cfg st S f _ pre post r d hs first ho
 
 /-- **The attempt not delivered.** When `ready` fails for the moves, no window of the stream
-decides on the attempt's name `i`; every decided name of the scan is another one, and the whole
-scan, with every tuple, is what the adversary computes from its moves. The node of the plan of one
-attempt after the start is then the terminal branch `quiet` (`no_target_quiet`). -/
+decides on the attempt's name `i`; every decided name of the scan is another one, and the names
+and tuples of the scan are what the adversary computes from its moves; Bob's decisions on them
+also depend on his state. `afterStart` then returns `quiet v` (`no_target_quiet`). -/
 theorem no_target {K : Type} (hash : K → RawB dB wB → BitVec (8 * wB)) (k : K)
     (cfg : Config) (label : Bytes) (hl : label.length = 8) (routes : m + 1 ≤ 256)
     (st : State wB) (i : Nat) (lo : 8 ≤ i) (hi : i < 2 ^ 32)
@@ -655,6 +665,18 @@ theorem no_target_quiet {e r q : Nat} (label : Bytes) (wire place : Nat)
   rw [none]
   rfl
 
+/-- Without delivery and with `quiet` fixed to `fun _ => .done`, the plan of one attempt ends
+after the start. -/
+theorem no_target_done {e r q : Nat} (label : Bytes) (wire place : Nat)
+    (S : View dB wB m → List (Move dB wB))
+    (echo : View dB wB m → Bool → Option (BitVec (8 * wB)) → Option (BitVec (8 * wB)))
+    (next : View dB wB m → Bool → Option (BitVec (8 * wB)) →
+      Veil.VPlan (8 * dB) (8 * wB) (8 * wB) (8 * wB) m e r q)
+    (absent : View dB wB m → Veil.VPlan (8 * dB) (8 * wB) (8 * wB) (8 * wB) m e (r + 1) q)
+    (v : View dB wB m) (none : ready m label wire (S v) (m + 1) 0 = false) :
+    afterStart label wire place S echo next absent (fun _ => .done) v = .done :=
+  no_target_quiet label wire place S echo next absent _ v none
+
 end Main
 
 /-! ## Examples -/
@@ -668,7 +690,8 @@ no limit, strict counting. -/
 def run (moves : List (Move 1 1)) : List (Result 1 1) :=
   stream 1 zeroHash ⟨none, true⟩ lab ⟨numbered 8 pads8, 0⟩ (inputsOf lab 8 toy moves)
 
-/-- What the adversary computes: each decided name, and whether it knows the tuple. -/
+/-- What the adversary computes from its moves: each decided name, and whether the tuple is a
+non-target one it knows. -/
 def seen (moves : List (Move 1 1)) : List (Nat × Bool) :=
   (viewTuples 1 lab 8 moves).map fun p => (p.1, p.2.isSome)
 

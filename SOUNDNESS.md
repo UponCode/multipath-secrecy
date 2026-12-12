@@ -558,25 +558,31 @@ device's side only; nothing in it is about the game, and no check limit is neede
 * The scan. `Trace.tuplesFrom n kept fs` scans the frames `fs` after the kept frames: at the
   first frame with which the tuple of its name is full it records the name and the tuple, drops
   the frames of that name from the kept list and goes on; frames still to come are not touched,
-  so a later set of the same name is assembled again. `tuples_step`: one window from a buffer
-  that represents frames none of whose tuples is full consumes at least one and at most all
+  so a later set of the same name is assembled again. `tuples_step`: one window that decides,
+  from a buffer that represents frames none of whose tuples is full, consumes at least one and at most all
   inputs (inputs that do not parse included), the scan begins with its name and tuple, on which
   Bob decides, and goes on from the kept frames without that name and the inputs not consumed,
   which the buffer left represents. `windows_trace`, `stream_trace`: the names, decisions and
-  Bob's states of all windows are Bob's decisions one after another on the tuples of the scan.
+  Bob's states of the completed windows are Bob's decisions one after another on the tuples of
+  the scan. Each completed window consumes at least one input and contributes one decision. A final
+  incomplete window contributes none. The buffer retains partial sets from consumed inputs. The
+  unconsumed suffix is passed separately to the next window.
 * From the view. `viewTuples` is the scan with a flight of zero shares, each tuple kept when its
   name is not the attempt's; it reads the moves and the public parameters only.
   `tuples_from_view`: for every flight, the names of the scan and the tuples of every other name
   are those of `viewTuples`. `names_from_view`: so are the names the windows of the stream decide
-  on.
+  on. From its moves and the public parameters, the adversary can compute the ordered names of
+  completed sets and the contents of every non-target set. Bob's decisions on those sets are
+  reproduced by `runDecide` given his initial state, hash function and configuration.
 * Before the decision on the attempt. `before_target`: when the windows `pre` decide on other
   names and the next window decides first on the attempt's name, the scan splits at an entry of
   that name; the part before has one entry per window of `pre`, none of the attempt's name, the
-  windows of `pre` are Bob's decisions on those tuples, the adversary computes all of them, `ready`
-  holds, and the decision on the attempt is on its tuple after the edits chosen from the moves,
+  windows of `pre` are Bob's decisions on those tuples, the adversary computes the tuples (not
+  the decisions), `ready` holds, and the decision on the attempt is on its tuple after the edits chosen from the moves,
   with Bob's state after `pre`. `no_target`: when `ready` fails, no window decides on the attempt
-  and the whole scan is computable from the moves; the plan of one attempt then takes `quiet`
-  (`no_target_quiet`).
+  and every name and tuple of the scan is computable from the moves. If `ready` is false,
+  `afterStart` returns `quiet v`; with `quiet` fixed to `fun _ => .done`, the single-attempt plan
+  ends there (`no_target_quiet`, `no_target_done`).
 * Examples. 9 → 9 → 8 (the second set of 9 finds no mask), 32 → 9 → 8, 9 → 32 → 8, partial sets of
   8 and 9 kept while 32 decides (4, 1 and 1 inputs consumed), two frames of one route of the
   attempt on both sides of a window (the first counts), the attempt not delivered, and an own set
