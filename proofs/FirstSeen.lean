@@ -60,7 +60,8 @@ and tag), and the ledger and pool there, or the ledger and pool after all of the
 the first passing sending.
 
 * `receiver_walk`, `receiver_short` — the receiver's first accepted foreign tuple has the name of
-  the place where `walk` of the plan's sendings stops; when there is none, the masks agree with the
+  the place where `walk` of the plan's sendings stops (the full sending, ledger and pool are
+  compared between game walks only); when there is none, the masks agree with the
   pool after `walk`. `prefix_agree` — the masks agree after every rejected prefix of the foreign
   tuples.
 * `short_frame` — `walk` of the shorter list keeps the target's cell and the pool's length, and the
@@ -68,11 +69,12 @@ the first passing sending.
 * `short_delivered`, `short_node_delivered` — with the target decided after the windows `pre`: the
   first accepted decision of `pre` is that of `walk`; if there is none, the decision on the target
   is the answer of `land` with Alice's mask and the masks agree after `land`, from the pool after
-  `walk`. The count at the node after the start is a stop with the forgery flag set exactly when
-  `pre` has an accepted decision, and otherwise the count of the closed tail after `walk`.
-* `short_missed`, `short_node_missed` — without delivery: the same for the decisions of the whole
-  stream, and the masks agree with Bob's state after the stream (`stateAfter`), a final incomplete
-  window included (`incomplete_state`, `end_windows`, `end_run`).
+  `walk`. The node selects the forgery-stop branch exactly when there is an accepted decision in
+  the prefix `pre`. Otherwise its count is the count of the closed tail after `walk`. The two
+  counts can coincide, for instance for a verdict that is always false.
+* `short_missed`, `short_node_missed` — without delivery the prefix is the whole stream; when no
+  decision is accepted, the masks agree with Bob's state after the stream (`stateAfter`), a final
+  incomplete window included (`incomplete_state`, `end_windows`, `end_run`).
 
 ## Examples
 
@@ -791,4 +793,3 @@ theorem short_node_delivered {dB wB : Nat} {K : Type} (hash : K → RawB dB wB �
   simp only [named, Option.isSome_map]
 
 end Retry.FirstSeen
-

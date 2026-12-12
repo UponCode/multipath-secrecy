@@ -671,15 +671,17 @@ the moves and the public dictionary; the secret state only analyses the result.
   a session the count is the sum over the randomness of the attempt of `finish` of the closed tail
   and `walk` of the shorter list, with the shared mask at the target's place.
 * The receiver. `receiver_walk`, `receiver_short`: the receiver's first accepted foreign tuple has
-  the name of the place where `walk` stops; when there is none, the masks agree with the pool after
+  the name of the place where `walk` stops (the receiver side is compared by this name; the full
+  sending, ledger and pool are compared between the two game walks); when there is none, the masks agree with the pool after
   `walk`. `prefix_agree`: the masks agree after every rejected prefix. `short_frame`: `walk` keeps
   the target's cell, the pool's length and the attempt in flight. `short_delivered`,
   `short_node_delivered`: with delivery, the first accepted decision before the target is that of
   `walk`; if there is none, the decision on the target is the answer of `land` with Alice's mask
-  and the masks agree after `land`; the count at the node is a stop exactly when there is an
-  accepted decision. `short_missed`, `short_node_missed`: without delivery, the same for the whole
-  stream, and the masks agree with the receiver's final state `stateAfter`, a final incomplete
-  window included.
+  and the masks agree after `land`. The node selects the forgery-stop branch exactly when there is an accepted decision in the prefix.
+  Otherwise its count is the count of the closed tail. Without delivery the prefix is the whole stream.
+  `short_missed`, `short_node_missed`: without delivery, the same for the whole stream, and when
+  no decision is accepted the masks agree with the receiver's final state `stateAfter`, a final
+  incomplete window included.
 * Examples. `all_seven`: repeats, a name without a place and the target leave each other place
   once. `first_hit`: after two rejected sets of 9 a set of 10 passes. `order_matters`: with tags
   0 then 1 at one place nothing passes, with 1 then 0 the first passes; the last appearance must
@@ -687,7 +689,8 @@ the moves and the public dictionary; the secret state only analyses the result.
   budget left on a passing sending, the full plan counts 0 and the shorter one 1; the equality of
   the plans is for closed continuations.
 
-Boundaries. Seven is the length of the plan's list in this model of the first root attempt: it
+Boundaries. Seven is the maximum length of the plan's list in this model of the first root
+attempt (the list can be empty; `all_seven` shows that seven is reached): it
 bounds the own sendings of the game, not the receiver's checks, its counter, its work or the inputs
 it reads, and the receiver still runs every window. Windows after the decision on the attempt,
 several attempts, the check limit, confirmations, restarts and Alice's masks are not related, and
