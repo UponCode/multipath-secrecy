@@ -39,7 +39,8 @@ namespace `Retry.<Module>`.
 | `JointChain.joint_chain_bad` | Bad outcome anywhere in a chain of the joint game; a matched late answer counts as far as a bounded payoff parameter counts it. | sum of `11r + 2q + 2(p + 3r)` and `60r + 10q + γ + 2(p + 3r)`, over `2^(w+1)` |
 | `JointChain.joint_spare_chain` | Key supply in a chain of the joint game, against the average over a list of valid value tuples; two-sided. | the bound of `joint_sessions_both` |
 | `Receiver.pilot3_complete`, `Receiver.parse_sound`, `Receiver.decide_check` | For one `IC-PILOT-3` assembly window, the executable Lean receiver parses envelope bytes and decides on the first complete set. It uses `Pilot.receiveVeiled` when the name can have children, Bob holds the mask and the check is within budget; otherwise it refuses (no children, no mask, limit). The assembly theorems allow an empty or valid partial buffer and exclude eviction. Starting with an empty buffer, the receiver accepts the three honest envelopes in route order when the session label, round key and mask match, the name can have children and the check is within budget (`Receiver.pilot3_honest`). The bench runs this very function. | functional correctness, no bound |
-| `Landing.window_land_answer`, `Landing.stream_lands`, `Landing.device_strategy_is_land` | An adversary at the level of envelopes: for one attempt in flight it sees the shares on the routes it reads, then delivers the honest frames late, repeated or not at all, shifts or replaces a share whole, and adds envelopes of its own. For every such strategy the edits are one function of what it read, and the receiver's first decision on the attempt's name, in the stream of windows the bench runs from an empty buffer, is the step `land` of the game with those edits: acceptance by `Veil.vAcc`, material from `Veil.vTheir`, confirmation from `Veil.vReply`. Excluded by the model: changing the header of a frame that was not read, and overwriting part of an unread share. | functional correspondence, no bound |
+| `Landing.window_land_answer`, `Landing.stream_lands`, `Landing.strategy_edits_from_view` | For one attempt in flight, the model maps the shares the adversary reads to a fixed sequence of envelope operations: deliver the honest frames late, repeated or not at all, shift or replace a share whole, add envelopes of its own. The edits depend only on what it read and the public parameters. Starting from an empty buffer without eviction, if the receiver first decides on that attempt's name while the name is eligible and the check budget is available, its decision agrees with the game's local `land` calculation (`Veil.vAcc`, `Veil.vTheir`, `Veil.vReply`) using Bob's current device mask, if present. Excluded by the model: changing the header of a frame that was not read, and overwriting part of an unread share. This row does not establish that the game reaches that step or that a full device run inherits the game's bounds. | functional correspondence, no bound |
+| `Attempt.decision_from_view`, `Attempt.first_attempt_game`, `Attempt.first_attempt_node`, `Attempt.first_attempt_device`, `Attempt.second_children` | The first attempts of a session, same adversary. Whether the receiver decides on an attempt's name is computable from what the adversary read (`ready`). The plan of one attempt keeps the place of the mask in the game's pool apart from the name on the wire, which the dictionary of `Devices.lean` binds, and lands the attempt only when it is delivered. From eight shared masks, the game starts the attempt at its place. If the attempt is delivered, the game reaches `land` with the edits chosen from what was read, Bob's mask of the game is the device's mask, and the device's first decision is that `land` answer unless it answers `limit`. Otherwise the attempt stays in flight, the device decides nothing on the name and keeps the mask. After the first attempt, and after two attempts at two roots in either order, Bob's masks on the device equal Bob's masks of the game place by place, children included. | functional correspondence, no bound |
 
 `γ` is the coefficient of the added term `γ/2^(w+1)` for a receipt named before its issue; it
 satisfies `2·a·2^(w+1) ≤ γ·2^κ`, where `a` bounds the number of guesses and the receipt mask has
@@ -69,12 +70,16 @@ the adversary without saying so in a hypothesis.
 
 No statement about the Python or JavaScript programs follows from the proofs: they are tied to
 the model by test vectors and tests only. The Lean reference receiver is proved to compute the
-frame parsing, the assembly and the local decision of the model. For an adversary that acts
-on envelopes without changing a header it has not read and without overwriting part of an
-unread share, the receiver's first decision on the name of an attempt is the step `land` of
-the game with edits chosen from what the adversary read. That a whole execution of the
-devices is one run of a plan of the game, so that the game's bounds hold for the device's
-executions directly, is not proved. The receiver's agreement with the Python receiver is
+frame parsing, the assembly and the local decision of the model; its durable writes are not.
+For an adversary that acts on envelopes without changing a header it has not read and without
+overwriting part of an unread share, the receiver's first decision on the name of an attempt
+agrees with the game's local `land` calculation with edits chosen from what the adversary
+read, while the name is eligible and the check budget lasts. For the first attempts of a
+session the game reaches that step exactly when the attempt is delivered, and Bob's masks agree
+on both sides after the first two attempts. That a whole execution of the devices is one run
+of a plan of the game (other windows as the game's own sendings, confirmations, restarts, the
+check limit), so that the game's bounds hold for the device's executions directly, is not
+proved. The receiver's agreement with the Python receiver is
 tested, not proved. No chain theorem has a ready form for a profile; the numbers are
 added per session. For chains, the comparison world for supplied keys is an average, not an
 explicit game, and whether an explicit game exists for the comparison with values without
@@ -86,9 +91,10 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 
 | Path | Content |
 | --- | --- |
-| `proofs/` | The Lean development: 66 modules and `Audit.lean`. Each module header states what is proved, the model or assumptions, and what is not here. |
+| `proofs/` | The Lean development: 68 modules and `Audit.lean`. Each module header states what is proved, the model or assumptions, and what is not here. |
 | `proofs/Audit.lean` | Axiom audit over all project declarations. |
-| `proofs/Landing.lean` | The receiver and the step `land` of the game: the adversary at the level of envelopes, the edits chosen from what it reads, the stream of windows the bench runs. |
+| `proofs/Attempt.lean` | The first attempts of a session against a plan of the game: the place and the name kept apart, the branch on delivery computed from what the adversary reads, Bob's masks on both sides. |
+| `proofs/Landing.lean` | The receiver and the local computation of the step `land`: the adversary at the level of envelopes, the edits chosen from what it reads, the stream of windows the bench runs. |
 | `proofs/Receiver.lean` | The executable reference receiver and the proofs of what it computes, from envelope bytes to Bob's decision. |
 | `pilot/SPEC.md` | Byte-level device specification of `IC-PILOT-3` and of the profiles `IC-PILOT-4` (two routes) and `IC-PILOT-5` (128-bit tags). |
 | `pilot/TRANSITIONS.md` | Every step of the game and every device action, classified as theorem, engineering rule with a test, or open. |
@@ -128,7 +134,7 @@ the header of `pilot/Receiver.lean`).
 
 The check counts only with exit code 0. Exit code 2 means that `nanoda_bin` was not found: the
 independent re-check was skipped and the check is incomplete. In the last complete run the axiom
-audit covered 10 838 declarations, nanoda re-checked 3 755 of 3 755 public theorems, and the bench
+audit covered 10 997 declarations, nanoda re-checked 3 828 of 3 828 public theorems, and the bench
 passed 127 endpoint and vector tests, 60 two-process tests and 11 reference-receiver tests.
 
 ## Status

@@ -76,7 +76,8 @@ pilot/Receiver.lean` on the same envelopes as the Python receiver.
 
 * No statement about the game: nothing here says that the frames come from a strategy of the
   game or relates the decision to `Veil.vAcc`, `vTheir` or `vReply`. `Landing.lean` does that
-  for an adversary at the level of envelopes.
+  for an adversary at the level of envelopes, and `Attempt.lean` for the first attempts of a
+  session.
 * No statement about the Python or JavaScript programs. Their agreement with this function is
   tested on listed inputs (`pilot/test_receiver.py`).
 * The Lean compiler, the interpreter that runs `lake env lean --run`, the harness that converts

@@ -42,13 +42,13 @@ steps of the game by a theorem.
 How to read this together, and what is missing for it. `gather` gives one tuple of frame
 contents; `receive_accepts` takes two tuples, the value shares and the tag shares. The gluing
 between them is not stated as a theorem: that the content of a frame is a pair (value share, tag
-share), that the tuple is assembled for the routes `0 … m`, and that the open name of the
-attempt is the mask number in the game. This is the frame layout from `pilot/SPEC.md`; it has
-been checked against Lean only with reference bytes. `Landing.lean` states the gluing for the
-executable receiver of `Receiver.lean` and an adversary at the level of envelopes. Under this
-gluing: if the assembled tuple
-equals the packets of the attempt after the edits, the device's step over it gives the answer of
-the step `land`. That the assembled tuple is exactly such is not asserted by a theorem: it is a
+share), that the tuple is assembled for the routes `0 … m`, and which place of the game's pool
+the open name of the attempt stands for. This is the frame layout from `pilot/SPEC.md`; it has
+been checked against Lean only with reference bytes. `Landing.lean` states the first two for the
+executable receiver of `Receiver.lean` and an adversary at the level of envelopes; `Attempt.lean`
+relates the name to the place through the dictionary of `Devices.lean`, for the first attempts
+of a session. Under this gluing: if the assembled tuple equals the packets of the attempt after
+the edits, the device's step over it gives the answer that the step `land` computes. That the assembled tuple is exactly such is not asserted by a theorem: it is a
 description of what the adversary did (`deliver_setAll` says only that edits exist for any
 tuple).
 

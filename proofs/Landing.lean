@@ -3,11 +3,12 @@ import Receiver
 set_option autoImplicit false
 
 /-!
-# Bob's receiver and the step `land` of the game (stage A2)
+# Bob's receiver and the local computation of the step `land` (stage A2)
 
 `Receiver.lean` proves what Bob's executable receiver computes from envelope bytes. Here that
-computation is related to the step `land` of the game `Veil.veilX`, for which the bounds of
-authenticity and secrecy are proved.
+computation is related to the answer that the step `land` of the game `Veil.veilX`, for which
+the bounds of authenticity and secrecy are proved, computes for a given flight, mask and edits.
+Whether a run of the game reaches that step for the attempt is the subject of `Attempt.lean`.
 
 ## The decision on a tuple of the game
 
@@ -59,24 +60,27 @@ What the type of moves rules out, and why:
 `chooseEdits m label i moves` computes the edits from the moves alone: on each route the first
 move that puts a frame of name `i` on it decides; a `pass` gives its two edits, an own frame
 gives the replacement by its content. Applied to `S (viewOf f)`, the edits depend on the view
-and the public parameters, not on the packets of the attempt. This is the choice a plan of the
-game makes in `land` after `start` (`planOf`). `Frames.deliver_setAll` is different: it gives,
-for each assembled tuple, some edits after the fact.
+and the public parameters, not on the packets of the attempt, so a plan of the game can make the
+same choice in `land` after `start` (`Attempt.attemptPlan`). `Frames.deliver_setAll` is
+different: it gives, for each assembled tuple, some edits after the fact.
 
 * `firstOn_inputs`, `gather_inputs` — under name `i` and route `j` Bob takes the share of route
   `j` after the chosen edit; a full tuple of `i` is `landed f` with the chosen edits.
 * `window_lands`, `window_land_answer` — from an empty buffer: if the window decides on name
   `i`, the decision and Bob's new state are those of `decideRound` on that tuple; when the check
-  is reached, the decision is `landAnswer`: acceptance by `vAcc`, material from `vTheir`,
-  confirmation from `vReply`, all with the chosen edits.
-* `device_strategy_is_land` — the same with the order of quantifiers spelled out: for every
+  is reached, the decision is `landAnswer` with the mask Bob's device holds: acceptance by
+  `vAcc`, material from `vTheir`, confirmation from `vReply`, all with the chosen edits.
+* `strategy_edits_from_view` — the same with the order of quantifiers spelled out: for every
   strategy there is one function from views to edits that serves every attempt.
 * `others_own`, `window_solo` — frames of other names are the adversary's own frames; a window
   that stops at another name decides on a tuple of own frames. Bob accepts it exactly when the
   tag check of the game's own sending `solo` passes for the sum of the values and the sum of
   the tags (`solo_check`).
-* `planOf`, `planOf_incomplete` — the plan of the game that starts the attempt with the taps
-  and lands it with the chosen edits; it reads at most `m` routes when the taps do.
+* `planOf`, `planOf_incomplete` — a template of the nodes `start` and `land` that uses one
+  number `i` both as the place of the mask in the pool and as the name on the wire, and lands
+  after every start. A session never has one number for both (at the start the places are
+  `0, …, 7` and the names `8, …, 15`), and an attempt that is not delivered is not decided by
+  the device. The plan for the devices is `Attempt.attemptPlan`.
 
 ## Frames kept between windows
 
@@ -89,7 +93,8 @@ name leaves a buffer that satisfies it again (`kept_step`).
   with the edits chosen from all inputs since the empty buffer. A kept frame is one of the
   earlier moves; if it is the first at its place, its edit is the one chosen for that route.
 * `stream_lands` (`pilot3_stream`) — the bench runs windows one after another (`windows`): the
-  first window of that stream that decides on name `i` decides as `land` with the chosen edits.
+  first window of that stream that decides on name `i` decides on the tuple after the chosen
+  edits, with Bob's state after the windows before it; that state can refuse with `limit`.
 
 ## What is not here
 
@@ -99,9 +104,9 @@ name leaves a buffer that satisfies it again (`kept_step`).
   plan, bound the probabilities of the device's executions needs that composition.
 * A later full tuple under the same name: the game lands an attempt once; what the device decides
   on a second tuple of the name is `Receiver.decideRound` and is not related to the game here.
-* The mask: the theorems give `vAcc` the mask Bob's device holds under the name. That it is the
-  mask the game holds for the attempt is the correspondence of names and places of
-  `Devices.lean` (the memory states agree; the values are the game's), not a theorem here.
+* The mask: the theorems give `vAcc` the mask Bob's device holds under the name. `Devices.lean`
+  relates whether masks are present, not their values. The values are followed in
+  `Attempt.lean`, from the start of a session into the first decisions.
 * Time and the eviction of partial tuples, which the bench does and the windows do not.
 -/
 
@@ -612,9 +617,10 @@ theorem window_lands (st : State wB) (S : View dB wB m → List (Move dB wB)) (f
     ho
 
 include hl lo hi routes in
-/-- From an empty buffer, when the check is reached: Bob's decision on name `i` is the answer of
-the step `land` of the game with the edits chosen from the moves and with Bob's mask: acceptance
-by `Veil.vAcc`, the material from `Veil.vTheir`, the confirmation from `Veil.vReply`. -/
+/-- From an empty buffer, when the check is reached: Bob's decision on name `i` is `landAnswer`,
+the answer the step `land` computes with the edits chosen from the moves and with the mask Bob's
+device holds: acceptance by `Veil.vAcc`, the material from `Veil.vTheir`, the confirmation from
+`Veil.vReply`. -/
 theorem window_land_answer (st : State wB) (S : View dB wB m → List (Move dB wB))
     (f : Flight dB wB m) (r : Result dB wB) (d : Decision dB wB) (hc : i < 2 ^ 31)
     (room : atLimit cfg st.checks = false)
@@ -643,9 +649,9 @@ theorem window_land_cases (st : State wB) (S : View dB wB m → List (Move dB wB
 include hl lo hi routes in
 /-- The order of quantifiers spelled out: for every strategy of the adversary there is one
 function from views to edits such that, for every attempt, a window from an empty buffer that
-decides on name `i` decides as the step `land` with the edits that function gives for the view
-of that attempt. -/
-theorem device_strategy_is_land (st : State wB) (S : View dB wB m → List (Move dB wB)) :
+decides on name `i` decides on the tuple of the attempt after the edits that function gives for
+the view of that attempt. -/
+theorem strategy_edits_from_view (st : State wB) (S : View dB wB m → List (Move dB wB)) :
     ∃ choose : View dB wB m → Tape (Edit (Wd dB wB)) (m + 1) × Tape (Edit (8 * wB)) (m + 1),
       ∀ (f : Flight dB wB m) (r : Result dB wB) (d : Decision dB wB),
         window m (hash k) cfg label [] st (inputsOf label i f (S (viewOf f))) = r →
@@ -789,10 +795,11 @@ end Origin
 
 section Plan
 
-/-- The plan of the game that a strategy of the device's adversary gives for one attempt: start
-the attempt under the mask `i` reading the routes `taps`, then land it with the edits chosen from
-the moves for the view `start` passes. The answer to Alice (`echo`), the continuation and the
-other branches are free. -/
+/-- A template of two nodes for one attempt: start under the number `i` reading the routes
+`taps`, then land under the same number with the edits chosen for the name `i` from the moves for
+the view `start` passes. It uses `i` both as the place in the pool and as the name on the wire,
+and lands after every start. The plan for the devices, with the place and the name separate and
+a branch without `land` when the attempt is not delivered, is `Attempt.attemptPlan`. -/
 def planOf {e r q : Nat} (label : Bytes) (i : Nat) (taps : Tape Bool (m + 1))
     (S : View dB wB m → List (Move dB wB))
     (echo : View dB wB m → Bool → Option (BitVec (8 * wB)) → Option (BitVec (8 * wB)))

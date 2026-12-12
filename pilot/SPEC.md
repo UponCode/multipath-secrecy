@@ -281,9 +281,11 @@ the name is below `2^31`, Bob holds the mask and the check is within the limit, 
 starts from an empty or valid partial buffer. They are not the conditions of the bounds above.
 For an adversary that acts on envelopes as section 3.7 of SOUNDNESS.md describes (it does not
 change a header it has not read and does not overwrite part of an unread share), the first
-decision on the name of an attempt is the step `land` of the game with edits chosen from what
-the adversary read. That the bounds above then hold for the device's executions needs a
-composition over whole executions, which is not proved.
+decision on the name of an attempt agrees with the game's local `land` calculation with edits
+chosen from what the adversary read and Bob's device mask, while the name is eligible and the
+check budget lasts. For the first attempts of a session the game reaches that step exactly when
+the attempt is delivered (section 3.8 of SOUNDNESS.md). That the bounds above then hold for the
+device's executions needs a composition over whole executions, which is not proved.
 
 For this profile the model states three bounds in the indices `r` and `q` of rule 6: wrong
 publication, bad outcome or a matching early confirmation, at most `(5r + q)/2^64 + r/2^8446`;

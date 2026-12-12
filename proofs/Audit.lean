@@ -66,6 +66,7 @@ import JointTwo
 import JointChain
 import Receiver
 import Landing
+import Attempt
 
 /-!
 # Axiom audit
@@ -93,7 +94,7 @@ def projectModules : List Name :=
     `Conceal, `Frames, `Carry, `Supply, `Agree, `Stage, `Chain, `Transfer, `Rule, `Ticket,
     `Rollover, `ChainBad, `Adaptive, `Compose, `Spare, `Handout, `Recall, `Late,
     `LateAcc, `Routes, `Settle, `Known, `Joint, `Mark, `Ask, `Fresh, `FreshTwo, `FreshMade, `JointTwo, `JointChain,
-    `Receiver, `Landing]
+    `Receiver, `Landing, `Attempt]
 
 /-- The allowed axioms. The list is not extended. -/
 def allowedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]

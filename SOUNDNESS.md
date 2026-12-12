@@ -330,8 +330,8 @@ inside the function.
   `[8, 2^31)`, Bob holds the mask and the limit is not reached; so the hypotheses of
   `decide_check` are reachable at the real widths. From a partial buffer this need not hold:
   a frame kept from an earlier window holds its place (`Frames.firstOn`), so a different
-  frame kept under the same name and route makes the honest frames that follow fail the
-  check.
+  frame kept under the same name and route takes the place of the honest frame that follows,
+  which can cause the check to fail; whether it fails is decided by the tag check.
 
 Boundaries. One window: the function has no time, no eviction of partial sets and no bound on
 their number; the bench drops partial sets by age and number, which is not covered. Bob's state
@@ -343,10 +343,11 @@ Trusted: the Lean compiler and the interpreter behind `lake env lean --run`, the
 `pilot/Receiver.lean` that turns hexadecimal test input into bytes and prints the results, the
 operating system and the transport.
 
-### 3.7 The receiver and the step `land` of the game
+### 3.7 The receiver and the local computation of the step `land`
 
-`proofs/Landing.lean` relates the executable receiver of section 3.6 to the step `land` of
-`Veil.veilX`.
+`proofs/Landing.lean` relates the executable receiver of section 3.6 to the answer the step
+`land` of `Veil.veilX` computes for a given flight, mask and edits. This is a local
+computation: whether a run of the game reaches that step for the attempt is section 3.8.
 
 * The decision on a tuple of the game. `Landing.landed f edits tagEdits` is the tuple Bob
   assembles when the frames of the attempt `f` arrive after the edits. `Landing.decide_land`:
@@ -376,11 +377,12 @@ operating system and the transport.
   parameters only. `Landing.gather_inputs`: a full tuple of `i` among the inputs is `landed f`
   with these edits. `Landing.window_lands`, `window_land_answer`, `window_land_cases`: from an
   empty buffer, a window that decides on `i` takes the decision of `decide_land_cases` with these
-  edits. `Landing.device_strategy_is_land` spells out the quantifiers: for every strategy one
-  function from views to edits serves every attempt. This is the choice a plan of the game makes
-  in `land` after `start`; `Landing.planOf` is that plan, and `planOf_incomplete` shows that it
-  reads at most `m` routes when the taps do. `Frames.deliver_setAll`, which gives edits for a
-  tuple after the fact, is not used.
+  edits. `Landing.strategy_edits_from_view` spells out the quantifiers: for every strategy one
+  function from views to edits serves every attempt, so a plan of the game can make the same
+  choice in `land` after `start`. `Landing.planOf` is only a template of these two nodes: it uses
+  one number for the place in the pool and the name on the wire and lands after every start,
+  and no session has one number for both; the plan for the devices is in section 3.8.
+  `Frames.deliver_setAll`, which gives edits for a tuple after the fact, is not used.
 * Other names. `Landing.window_solo`: a window from an empty buffer that stops at another name
   decides on the first full tuple of that name among the adversary's own bytes.
 * Frames kept between windows. `Landing.KeptFrom`: the buffer represents frames without a full
@@ -390,21 +392,80 @@ operating system and the transport.
   such a buffer, a window that decides on `i` decides on `landed f` with the edits chosen from all
   inputs since the empty buffer. `Landing.stream_lands` and `pilot3_stream`: in the stream of
   windows the bench runs (`Landing.windows`, called by `pilot/Receiver.lean`), the first window
-  that decides on `i` does so. A frame kept from an earlier window is one of the earlier moves;
+  that decides on `i` does so, with Bob's state after the windows before it; that state can
+  refuse the check with `limit` even when `vAcc` would accept. A frame kept from an earlier window is one of the earlier moves;
   when it is the first at its place it fixes the edit of its route (`Landing.pick_own_first`),
   which is how an honest set that follows it can be refused.
 * Examples. `Landing.honest_choose` and `landed_untouched`: the honest delivery chooses the edits
   of the adversary that only reads, and the tuple is the attempt's own.
 
 Boundaries. The theorems cover the first decision under the name of one attempt, and the other
-windows only through `window_solo` for the first window. That a whole execution of the devices
-(many attempts, confirmations, restarts) is one run of a plan of the game is not proved, so the
-bounds of the game, which hold for every incomplete plan, are not derived here for the device's
-executions. A later full tuple under the same name is decided by `Receiver.decideRound` and is
-not related to the game. The mask given to `vAcc` is the one Bob's device holds under the name;
-that it is the game's mask of the attempt is the correspondence of names and places of
-`Devices.lean`, which is about states, not values. The restrictions on the adversary are the
-assumptions listed above.
+windows only through `window_solo` for the first window. The mask given to `vAcc` is the one
+Bob's device holds under the name; `Devices.lean` relates whether masks are present, not their
+values, and section 3.8 follows the values for the first attempts. A later full tuple under the
+same name is decided by `Receiver.decideRound` and is not related to the game. The restrictions
+on the adversary are the assumptions listed above.
+
+### 3.8 The first attempts of a session against a plan of the game
+
+`proofs/Attempt.lean` builds the plan of the game for one attempt of the devices and relates its
+nodes to the device's stream, for the first attempts of a session. The adversary is the one of
+section 3.7.
+
+* Places and names. At the start of a session the eight shared masks have the places `0, …, 7`
+  in the pool of the game and the names `8, …, 15` on the wire; after an attempt lands, the two
+  new places hold its children, whose names depend on that attempt. `Attempt.Binds names place
+  wire`: the dictionary of `Devices.lean` holds at `place` a name with the wire number `wire`.
+  At the start it holds exactly for `place < 8` and `wire = 8 + place` (`binds_root`,
+  `binds_init`).
+* Whether the device decides. `Attempt.ready` checks that the moves put a frame of the name on
+  every route; it reads the moves and the public parameters only. `Attempt.decision_from_view`:
+  in the stream of windows from an empty buffer, some window decides on the name exactly when
+  `ready` holds, windows of other names before it included. `first_decision_from_view`: then a
+  first such window exists and decides as in section 3.7. `ready` says that the device decides,
+  not how.
+* The plan. `Attempt.attemptPlan label wire place taps S …` starts at the place and, after the
+  start, lands at the same place with the edits chosen for the name `wire` when `ready` holds
+  for the view, and otherwise goes on with a continuation `quiet`, the attempt in flight
+  (`afterStart`). `attemptPlan_incomplete`: it reads at most `m` routes when the taps do.
+* The start of a session. `Attempt.initial_root`: for eight masks of one width (`commonPool`,
+  `numbered`) and a place `j < 8`, the pool satisfies `Fidelity.Common`, the ledger allows the
+  start at `j`, and the device's mask under the name `8 + j` is Bob's mask at the place `j`.
+* The first attempt. `Attempt.first_attempt_game`: from the start of a session the count of the
+  game for the plan is the sum over the randomness of the attempt of the count for `afterStart`
+  on the view of the flight the game creates, with the attempt in flight at its place.
+  `first_attempt_node`: there the attempt is in flight (`land` takes its live branch,
+  `veil_live`) and Bob's mask of the game at the place is the device's mask under the name.
+  `first_attempt_device`: when `ready` holds, the device's first decision on the name is `limit`
+  if the check budget at that point is spent, and otherwise the answer `land` computes there
+  with the same mask and edits; when `ready` fails, the device decides nothing on the name and
+  keeps the mask. Windows of other names before it keep the mask (`windows_keep_mask`).
+  `first_attempt_honest`: without a limit the honest delivery is accepted with the attempt's own
+  material.
+* Bob's masks after `land`. `Attempt.Agree`: for every place with a name the device holds under
+  the name's number exactly Bob's half of the cell at the place, and nothing under numbers
+  outside the dictionary. `Attempt.agree_step`: the game's `land` at the place of a name and the
+  device's decision on that name, with the check reached, keep the agreement for the dictionary
+  with the two children appended (`names_after_root`: as `Devices.wstep` appends them), when the
+  numbers of the names are distinct and those of the children are new. It covers acceptance, a
+  wrong tag and an attempt in flight without Bob's mask. `first_children` and `second_children`:
+  from the start of a session, after the first attempt at a root and after two attempts at two
+  roots, in either order of landing.
+* Examples. The single number of `Landing.planOf` is refused at the start; the place 8 holds the
+  name 16 or 18 after the first attempt; no delivery and one missing route give no decision and
+  the branch without `land`; with a strict limit of one check a window of another name spends
+  the budget and the attempt is refused with `limit`; an attempt in flight whose mask Bob no
+  longer holds still changes the ledger of the game.
+
+Boundaries. A whole execution of the devices is not shown to be one run of a plan of the game.
+What is missing: a window of another name before the first decision on the attempt is an own
+sending of the adversary, and the plan does not yet put the game's `solo` for it, so the masks
+are followed only from the start of a session into the first decisions; confirmations,
+restarts and a second full tuple under a name are not related; the game has no check budget,
+so after a `limit` the two sides part. The invariant for the next step is `Agree` together with
+distinct numbers of the names and new numbers for the children of every name not yet landed,
+kept by `start`, `land` and `solo`. The bounds of the game, which hold for every incomplete
+plan, are therefore not derived here for the device's executions.
 
 ## 4. Assumptions that are not theorems
 
@@ -457,7 +518,9 @@ hypothesis of a theorem.
 
 * No theorem is a statement about the Python or JavaScript programs. The Lean reference
   receiver (section 3.6) is a program about which theorems are stated; its relation to the
-  game and the whole queue of the bench (eviction by age and number) are not proved.
+  game is proved for the local computation of `land` (section 3.7) and for the first attempts
+  of a session (section 3.8), not for whole executions, and the whole queue of the bench
+  (eviction by age and number) is not proved.
 * Chains of the joint game have no profile-form theorem: there is no `pilot3_…` instance for
   chains, and the numbers are added over the links.
 * For chains, the comparison world for supplied keys is an average over value tuples. There is no
@@ -531,7 +594,8 @@ section 3.6.
   implementation; it needs Node.js and is not part of `check.sh`. The JavaScript implementation
   keeps its stores in memory, so storage, restarts and anchors are not checked by it.
 * Reference receiver. `pilot/test_receiver.py` has 37 cases. In all of them the Lean reference
-  receiver (sections 3.6 and 3.7, run as the stream `Landing.windows`) and the Python receiver (`link.RoundSets` and
+  receiver (sections 3.6 to 3.8, run as the stream `Landing.windows`) and the Python receiver
+  (`link.RoundSets` and
   `Endpoint.receive_round`, the code the bench process runs) get the same envelopes; compared
   are, per window, the outcome, name, decision, confirmation frame and number of inputs
   consumed, and at the end the counter and the names of the masks held and of the partial
@@ -541,7 +605,7 @@ section 3.6.
   reference vectors; round 16 is made at test time by the Python sender on synthetic values,
   and the same sender reproduces rounds 8 and 17 of the vectors byte for byte. Two cases keep
   a frame of round 8 from an earlier window: the honest frames that follow are accepted if the
-  kept frame is the honest one and refused if it differs. The JavaScript implementation has
+  kept frame is the honest one, and refused in the tested case where it differs in one bit. The JavaScript implementation has
   no envelope layer and no limits: in the 28 cases without a limit it gets the full sets the
   Python assembly produced (38 sets in 24 cases), and its decisions, confirmation frames and
   final mask names are compared. Every case has a written expectation of the outcome, name
