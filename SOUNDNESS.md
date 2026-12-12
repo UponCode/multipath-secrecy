@@ -621,17 +621,20 @@ strategy that chooses its moves from the view.
   count of the game is that of the tail after the own sendings, from a ledger where only Bob's side
   changed and a pool where Bob's half was taken at each place of a rejected tuple; the masks agree
   with Bob's state after the tuples, the target's cell and flight are as before and the attempt is
-  in flight. `chain_stops`: when Bob accepts one, the count is the verdict on the state marked
-  forged times the variants of the remaining sendings: the game stops at the own sending of the
-  first accepted tuple. No invariant is claimed after the stop.
+  in flight. `chain_stops`: when Bob accepts one, the count is, for some ledger, the verdict on the
+  state marked forged times the variants of the remaining sendings, the value of a stop at an own
+  sending that passes; which tuple the stop is at is not part of the statement. No invariant is
+  claimed after the stop.
 * The first root attempt. `foreign_delivered`: when the target is decided after the windows
-  `pre`, an accepted foreign tuple stops the game before `land`; otherwise the node after the own
+  `pre`, an accepted foreign tuple gives the count of a stop with the forgery flag set before
+  `land`; otherwise the node after the own
   sendings is `land` at the attempt's place with the attempt in flight, the decision on the target
   is the answer of `land` with Alice's mask and the edits chosen from the moves, and the masks
   agree after it. `foreign_missed`, `foreign_missed_done`: when `ready` fails, an accepted foreign
-  tuple stops the game before `quiet`; otherwise the node after the own sendings is `quiet`, the
-  masks agree, and with `quiet` fixed to `.done` the count is the verdict on the state not marked
-  forged.
+  tuple gives the count of a stop before `quiet`; otherwise the node after the own sendings is
+  `quiet` and the masks agree with Bob's state after his decisions (`stateRun`). With quiet fixed to .done, the verdict uses the incoming data state. This branch leaves the forgery flag unchanged.
+  Both theorems evaluate the node after the start with the flight given; in `foreign_missed` the
+  mask of the flight is any, a generalization, and the start itself is not unfolded.
 * Examples. The own sendings for 9 → 9 → 8 (twice at the place 1) and 32 → 9 → 8 (once).
   `accepted_undelivered`: a set of 10 accepted while the attempt is not delivered stops the game.
   `repeat_delivered_agrees`: 9 → 9 → 8 delivered, both sets of 9 rejected, the masks agree after

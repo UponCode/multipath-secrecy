@@ -55,23 +55,28 @@ using one unit of the budget; `foreignNode` puts them before `Attempt.afterStart
   the budget left, from a ledger where only Bob's side changed and a pool where Bob's half was
   taken at each place of a rejected tuple. The masks agree with Bob's state after the tuples, the
   target's cell and its flight are as before, and the attempt is still in flight.
-* `chain_stops` — when Bob accepts some foreign tuple, the count is the verdict on the state marked
-  forged, at the ledger reached by then, times the variants of the remaining sendings: the game
-  stops at the own sending of the first accepted tuple, before the tail. No invariant is claimed
-  after the stop.
+* `chain_stops` — when Bob accepts some foreign tuple, the count is, for some ledger, the verdict on
+  the state marked forged times the variants of the remaining sendings: the value of a stop at an
+  own sending that passes, before the tail. The theorem gives this count only, not which tuple the
+  stop is at; no invariant is claimed after the stop.
 
 ## The first root attempt of a session
 
 * `foreign_delivered` — the target is decided after the windows `pre`. Those windows are Bob's
-  decisions on `foreignOf`. If Bob accepts one of them, the game stops before `land`. If he accepts
-  none, the count at the node after the start is that of `afterStart` after the own sendings, which
-  is `land` at the attempt's place with the attempt in flight; Bob's decision on the target is the
-  answer of `land` with Alice's mask and the edits chosen from the moves; and after `land` the
-  masks agree for the dictionary with the children of the root.
+  decisions on `foreignOf`. If Bob accepts one of them, the count at the node is the value of a stop
+  with the forgery flag set, for some ledger, before `land`. If he accepts none, the count at the
+  node after the start is that of `afterStart` after the own sendings, which is `land` at the
+  attempt's place with the attempt in flight; Bob's decision on the target is the answer of `land`
+  with Alice's mask and the edits chosen from the moves; and after `land` the masks agree for the
+  dictionary with the children of the root. The node is the one after the start, with the flight
+  `flightOf` given; the start itself is not unfolded here.
 * `foreign_missed`, `foreign_missed_done` — `ready` fails. The whole stream is Bob's decisions on
-  `foreignOf`. If Bob accepts one, the game stops before `quiet`. Otherwise the count at the node is
-  that of `quiet` after the own sendings, with the masks in agreement; with `quiet` fixed to
-  `.done` this is the verdict on the state not marked forged. A free `quiet` may do anything.
+  `foreignOf`. If Bob accepts one, the count at the node is the value of a stop with the forgery
+  flag set, for some ledger, before `quiet`. Otherwise the count at the node is that of `quiet`
+  after the own sendings, with the masks in agreement with Bob's state after his decisions
+  (`stateRun`). With quiet fixed to .done, the verdict uses the incoming data state. This branch
+  leaves the forgery flag unchanged. A free `quiet` may do anything. The flight here is that of any
+  mask `a`, a generalization; the start with the shared mask is not unfolded here.
 
 ## Examples
 
@@ -517,9 +522,9 @@ theorem chain_rejects (j : Nat) (yj : Devices.Name) (hj : getAt j names = some y
 include nolimit dist in
 /-- **The first accepted foreign tuple stops the game.** With the masks in agreement and the
 budget enough for the own sendings, when Bob accepts some foreign tuple, the count of the game for
-the own sendings and then `tail` is the verdict on the state marked forged, at the ledger reached
-by then, times the variants of the remaining sendings: the game stops at the own sending of the
-first accepted tuple, before `tail`. -/
+the own sendings and then `tail` is, for some ledger, the verdict on the state marked forged times
+the variants of the remaining sendings: the value of a stop at an own sending that passes, before
+`tail`. Which tuple the stop is at is not part of the statement. -/
 theorem chain_stops :
     ∀ (L : List (Nat × Tape (Body dB wB) (m + 1))) (r : Nat) (s : Resume.Sys)
       (P : List (MCell (8 * wB))) (bst : State wB),
@@ -620,9 +625,9 @@ creates; the plan `foreignNode` has a budget `B` fixed before the view and bound
 
 * the windows of `pre` are Bob's decisions on `foreignOf` of the moves, which the adversary
   computes from its moves;
-* if Bob accepts one of them, the count of the game at the node after the start is the verdict on
-  the state marked forged times the variants of the remaining sendings: the game stops at the own
-  sending of the first accepted tuple, before `land`;
+* if Bob accepts one of them, the count of the game at the node after the start is, for some
+  ledger, the verdict on the state marked forged times the variants of the remaining sendings:
+  the value of a stop at an own sending that passes, before `land`;
 * if Bob accepts none, the count at the node is the count of `afterStart` after the own sendings,
   from a ledger where the attempt is still in flight and a pool where Bob's halves were taken at
   the places of the rejected tuples; `afterStart` is `land` at `j`; Bob's decision on `wire` is the
@@ -751,11 +756,12 @@ theorem foreign_delivered {K : Type} (hash : K → RawB dB wB → BitVec (8 * wB
 
 /-- **Own windows, the attempt not delivered.** In the same setting, when `ready` fails for the
 moves: the decisions of the whole stream are Bob's decisions on `foreignOf` of the moves; if Bob
-accepts one of them, the game stops at the own sending of the first accepted tuple, before `quiet`;
-if he accepts none, the count at the node is the count of `quiet` after the own sendings, from a
-ledger where the attempt is still in flight and a pool that agrees with Bob's masks after his
-decisions. With `quiet` fixed to `.done`, that count is the verdict on the state not marked forged
-(`foreign_missed_done`). -/
+accepts one of them, the count at the node is, for some ledger, the value of a stop with the
+forgery flag set, before `quiet`; if he accepts none, the count at the node is the count of
+`quiet` after the own sendings, from a ledger where the attempt is still in flight and a pool that
+agrees with Bob's masks after his decisions (`stateRun`). With `quiet` fixed to `.done`, the
+verdict uses the incoming data state; this branch leaves the forgery flag unchanged
+(`foreign_missed_done`). The mask `a` of the flight is any; the start is not unfolded here. -/
 theorem foreign_missed {K : Type} (hash : K → RawB dB wB → BitVec (8 * wB)) (k : K)
     (cfg : Config) (nolimit : cfg.limit = none) (label : Bytes) (hl : label.length = 8)
     (routes : m + 1 ≤ 256) (pads : List (BitVec (8 * wB))) (count : pads.length = 8)
@@ -836,7 +842,8 @@ theorem foreign_missed {K : Type} (hash : K → RawB dB wB → BitVec (8 * wB)) 
     exact ev
 
 /-- With `quiet` fixed to `.done` and every foreign tuple rejected, the plan ends after the own
-sendings: the count at the node is the verdict on the state not marked forged. -/
+sendings: the count at `.done` is the verdict on the incoming data state, with the forgery flag
+unchanged, times `veilSize ^ e`. -/
 theorem foreign_missed_done {e : Nat} (h' : BitVec (8 * dB) → BitVec (8 * wB)) {K : Type}
     (hash : K → RawB dB wB → BitVec (8 * wB)) (codes : List (BitVec (8 * dB)))
     (W : Resume.Sys → List Nat → List Nat → Fidelity.Watch →
