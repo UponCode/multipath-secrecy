@@ -324,21 +324,87 @@ inside the function.
   `decide_noMask`, `decide_limit_loose` give the refusals and what they change: a name from
   `2^31` and a refusal at the limit change nothing; without a mask the masks do not change,
   but strict counting has already counted the set. `Receiver.decide_accepted_iff` gives the
-  exact condition of acceptance. `Receiver.window_honest` and `pilot3_honest`: an honest round
-  is accepted when the envelopes carry the session label, the tag is computed with Bob's mask
-  and round key, the name is in `[8, 2^31)`, Bob holds the mask and the limit is not reached;
-  so the hypotheses of `decide_check` are reachable at the real widths.
+  exact condition of acceptance. `Receiver.window_honest` and `pilot3_honest`: starting with an
+  empty buffer, the three honest envelopes of a round, in route order, are accepted when they
+  carry the session label, the tag is computed with Bob's mask and round key, the name is in
+  `[8, 2^31)`, Bob holds the mask and the limit is not reached; so the hypotheses of
+  `decide_check` are reachable at the real widths. From a partial buffer this need not hold:
+  a frame kept from an earlier window holds its place (`Frames.firstOn`), so a different
+  frame kept under the same name and route makes the honest frames that follow fail the
+  check.
 
 Boundaries. One window: the function has no time, no eviction of partial sets and no bound on
 their number; the bench drops partial sets by age and number, which is not covered. Bob's state
 is his round masks and his check counter; durable storage, the anchor and restarts are outside.
 The round hash is `Toeplitz.hash` with the key bits used by `pilot/Vectors.lean`; that this is the
-hash of section 4 of the specification is tested on the reference vectors, not proved. Nothing here
-relates the decision to the game (`Veil.vAcc`, `vTheir`, `vReply`); `Frames.receive_accepts` and
-`receive_material` do that only for sets that are the packets of an attempt after the edits.
+hash of section 4 of the specification is tested on the reference vectors, not proved. Section
+3.7 relates the decision to the game.
 Trusted: the Lean compiler and the interpreter behind `lake env lean --run`, the harness in
 `pilot/Receiver.lean` that turns hexadecimal test input into bytes and prints the results, the
 operating system and the transport.
+
+### 3.7 The receiver and the step `land` of the game
+
+`proofs/Landing.lean` relates the executable receiver of section 3.6 to the step `land` of
+`Veil.veilX`.
+
+* The decision on a tuple of the game. `Landing.landed f edits tagEdits` is the tuple Bob
+  assembles when the frames of the attempt `f` arrive after the edits. `Landing.decide_land`:
+  when the check is reached (the name is below `2^31`, the limit is not reached), the decision
+  is `Landing.landAnswer`. Without a mask it is `noMask`. With Bob's mask it is an acceptance
+  exactly when `Veil.vAcc` accepts, with the material `derive` of `Veil.vTheir` and the
+  confirmation frame made of the name and the string of `Veil.vReply`; otherwise `badTag`.
+  `Landing.decide_land_cases` adds the refusals without a check: a name from `2^31`, and the
+  limit (with strict counting always, with loose counting when Bob holds the mask).
+  `Landing.solo_check`: Bob's check of any tuple is the tag check of the game's own sending
+  `solo` for the sum of the value shares and the sum of the tag shares.
+* The adversary at the level of envelopes. One attempt `f` is in flight under the name `i`. The
+  adversary's view is `Landing.viewOf f`: the value shares and tag shares on the routes it
+  reads, as the step `start` passes them to a plan. A strategy maps the view to a list of
+  moves. `pass j value tag` delivers the honest frame of route `j` on its own input with an edit
+  of each share (a shift or a whole replacement); `own x` puts any bytes on any input. The
+  position of a move, leaving it out and repeating it give delay, loss and repeats. Assumptions
+  in the type of moves: the header of an honest frame is not changed without reading the frame
+  (a changed name would carry an unread share into another attempt, which the game does not
+  express); a share is edited whole (partial overwrites are outside the game, section 10 of
+  `pilot/SPEC.md`); the strategy gets the whole view before its first move, which only makes it
+  stronger; frames of other attempts are among its own bytes, and frames of other names never
+  enter the tuple of `i` (`Landing.others_own`).
+* Edits chosen from the view. `Landing.chooseEdits` takes, on each route, the first move that
+  puts a frame of name `i` there: a `pass` gives its edits, an own frame the replacement by its
+  content. Applied to the moves `S (viewOf f)`, the edits depend on the view and the public
+  parameters only. `Landing.gather_inputs`: a full tuple of `i` among the inputs is `landed f`
+  with these edits. `Landing.window_lands`, `window_land_answer`, `window_land_cases`: from an
+  empty buffer, a window that decides on `i` takes the decision of `decide_land_cases` with these
+  edits. `Landing.device_strategy_is_land` spells out the quantifiers: for every strategy one
+  function from views to edits serves every attempt. This is the choice a plan of the game makes
+  in `land` after `start`; `Landing.planOf` is that plan, and `planOf_incomplete` shows that it
+  reads at most `m` routes when the taps do. `Frames.deliver_setAll`, which gives edits for a
+  tuple after the fact, is not used.
+* Other names. `Landing.window_solo`: a window from an empty buffer that stops at another name
+  decides on the first full tuple of that name among the adversary's own bytes.
+* Frames kept between windows. `Landing.KeptFrom`: the buffer represents frames without a full
+  tuple, and under name `i` they hold on each route the first frame among the earlier inputs of
+  the same execution. The empty buffer qualifies (`kept_nil`), and a window that decides on
+  another name leaves a buffer that qualifies (`kept_step`). `Landing.window_kept_lands`: from
+  such a buffer, a window that decides on `i` decides on `landed f` with the edits chosen from all
+  inputs since the empty buffer. `Landing.stream_lands` and `pilot3_stream`: in the stream of
+  windows the bench runs (`Landing.windows`, called by `pilot/Receiver.lean`), the first window
+  that decides on `i` does so. A frame kept from an earlier window is one of the earlier moves;
+  when it is the first at its place it fixes the edit of its route (`Landing.pick_own_first`),
+  which is how an honest set that follows it can be refused.
+* Examples. `Landing.honest_choose` and `landed_untouched`: the honest delivery chooses the edits
+  of the adversary that only reads, and the tuple is the attempt's own.
+
+Boundaries. The theorems cover the first decision under the name of one attempt, and the other
+windows only through `window_solo` for the first window. That a whole execution of the devices
+(many attempts, confirmations, restarts) is one run of a plan of the game is not proved, so the
+bounds of the game, which hold for every incomplete plan, are not derived here for the device's
+executions. A later full tuple under the same name is decided by `Receiver.decideRound` and is
+not related to the game. The mask given to `vAcc` is the one Bob's device holds under the name;
+that it is the game's mask of the attempt is the correspondence of names and places of
+`Devices.lean`, which is about states, not values. The restrictions on the adversary are the
+assumptions listed above.
 
 ## 4. Assumptions that are not theorems
 
@@ -464,20 +530,25 @@ section 3.6.
 * Interoperability. `pilot/test_interop.py` runs the Python endpoint against the JavaScript
   implementation; it needs Node.js and is not part of `check.sh`. The JavaScript implementation
   keeps its stores in memory, so storage, restarts and anchors are not checked by it.
-* Reference receiver. `pilot/test_receiver.py` has 32 cases. In all of them the Lean reference
-  receiver (section 3.6) and the Python receiver (`link.RoundSets` and
+* Reference receiver. `pilot/test_receiver.py` has 37 cases. In all of them the Lean reference
+  receiver (sections 3.6 and 3.7, run as the stream `Landing.windows`) and the Python receiver (`link.RoundSets` and
   `Endpoint.receive_round`, the code the bench process runs) get the same envelopes; compared
   are, per window, the outcome, name, decision, confirmation frame and number of inputs
   consumed, and at the end the counter and the names of the masks held and of the partial
   sets. The values of the masks, the contents of partial sets and the issued material are not
-  compared directly; the values of the child masks are exercised by accepting round 17 of the
-  reference vectors, which needs the mask that accepting round 8 produced. The JavaScript
-  implementation has no envelope layer and no limits: in the 23 cases without a limit it gets
-  the full sets the Python assembly produced (25 sets in 19 cases), and its decisions,
-  confirmation frames and final mask names are compared. Every case has a written
-  expectation of the outcome, name and decision of each window; 10 cases also of the counter
-  and the partial names. Further tests check that `pilot/Receiver.lean` refuses a
-  configuration of the wrong size with exit code 2 and prints no part of an input value.
+  compared directly. The values of both child masks are exercised: after round 8, rounds 16
+  and 17 are accepted only with the masks that accepting round 8 stored. Round 17 is from the
+  reference vectors; round 16 is made at test time by the Python sender on synthetic values,
+  and the same sender reproduces rounds 8 and 17 of the vectors byte for byte. Two cases keep
+  a frame of round 8 from an earlier window: the honest frames that follow are accepted if the
+  kept frame is the honest one and refused if it differs. The JavaScript implementation has
+  no envelope layer and no limits: in the 28 cases without a limit it gets the full sets the
+  Python assembly produced (38 sets in 24 cases), and its decisions, confirmation frames and
+  final mask names are compared. Every case has a written expectation of the outcome, name
+  and decision of each window; 13 cases also of the counter and the partial names. Further
+  tests check that `pilot/Receiver.lean` refuses a configuration of the wrong size, a pair
+  with other than two elements and an unreadable file with exit code 2, and prints no part
+  of an input value.
   This establishes agreement on those inputs; the proof covers only the Lean function.
 * Classification. `pilot/TRANSITIONS.md` lists every transition of the game and every device
   action and marks each as a theorem of the model, an engineering rule with a test, or open.

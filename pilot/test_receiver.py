@@ -10,8 +10,12 @@ Every case is a list of envelopes, each with the number of the input it arrived 
   the decision, the confirmation frame and the number of inputs consumed; at the end the counter
   and the NAMES of the masks Bob holds and of the names left with a partial set. Not compared
   directly: the values of the masks, the contents of partial sets and the issued material. The
-  values of the child masks are exercised by the cases that accept round 17 of the reference
-  vectors, which needs the mask that accepting round 8 produced.
+  values of both child masks are exercised: after round 8, rounds 16 and 17 are accepted only
+  with the masks that accepting round 8 stored under their names. Round 17 is from the
+  reference vectors; round 16 is made by the Python sender on synthetic values
+  (`sender_rounds`).
+* Two cases keep a frame of round 8 from an earlier window: the kept frame holds its place, so
+  the honest frames that follow are accepted if it is the honest one and refused if it differs.
 * The JavaScript implementation has no envelope layer and no limits. In the cases without a
   limit it gets each full set that the Python assembly produced; compared are its decisions,
   its confirmation frames and the names of the masks it holds at the end.
@@ -84,6 +88,42 @@ def child():
     return [share(j, frame) for j, frame in enumerate(CHILD)]
 
 
+def sender_rounds():
+    """Rounds 8, 16 and 17 made by the Python sender on synthetic values.
+
+    The sender is provisioned like the reference vectors. It repeats round 8 with value bytes
+    from the public stream at offset 10000 and, after the confirmation of round 8, sends round
+    16 (the first child) with value bytes at offset 30000 and round 17 (the second child) at
+    offset 20000. Rounds 8 and 17 come out as the frames of the reference vectors (a test checks
+    this). Round 16 has no reference vector; its confirmation is its name followed by bytes 1032
+    to 1040 of its value, the confirmation string."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "sender.sqlite")
+        provision(path, "alice", SEED, "parity", PILOT_3, LABEL, status=False)
+        alice = Endpoint(path)
+        try:
+            parent = alice.start(8, lambda n: public_bytes(10000, n))
+            parent_ok = alice.confirm(bytes.fromhex(ACK))
+            left = alice.start(16, lambda n: public_bytes(30000, n))
+            left_ack = (16).to_bytes(4, "big") + public_bytes(30000 + 1032, 8)
+            left_ok = alice.confirm(left_ack)
+            right = alice.start(17, lambda n: public_bytes(20000, n))
+        finally:
+            alice.close()
+    return {"parent": [bytes(f) for f in parent.routes], "parent_ok": parent_ok,
+            "left": [bytes(f) for f in left.routes], "left_ack": left_ack.hex(),
+            "left_ok": left_ok, "right": [bytes(f) for f in right.routes]}
+
+
+SENDER = sender_rounds()
+SIBLING = SENDER["left"]                # the round named 16
+SIBLING_ACK = SENDER["left_ack"]
+
+
+def sibling():
+    return [share(j, frame) for j, frame in enumerate(SIBLING)]
+
+
 # name: (inputs, limit, strict, expected (outcome, name, decision) per window, extra checks)
 CASES = {
     "honest": (honest(), None, False, [("complete", 8, "accepted")]),
@@ -150,6 +190,21 @@ CASES = {
 for order in ((0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)):
     CASES["order_%d%d%d" % order] = ([honest()[j] for j in order], None, False,
                                      [("complete", 8, "accepted")])
+# Both children of round 8; each is accepted only with the mask that accepting round 8 stored.
+FAMILY = [("complete", 8, "accepted"), ("complete", 16, "accepted"),
+          ("complete", 17, "accepted")]
+CASES["both_children_16_first"] = (honest() + sibling() + child(), None, False, FAMILY)
+CASES["both_children_17_first"] = (honest() + child() + sibling(), None, False,
+                                   [FAMILY[0], FAMILY[2], FAMILY[1]])
+CASES["children_partial_before_parent"] = (sibling()[:2] + child()[:2] + honest() +
+                                           sibling()[2:] + child()[2:], None, False, FAMILY)
+# The first window ends with round 18 (no mask) and keeps one frame of round 8 on route 1; in
+# the next window that frame holds its place (`Frames.firstOn`).
+CASES["kept_frame_differs"] = ([share(1, flipped(FRAMES[1], 100))] + honest(18) + honest(),
+                               None, False, [("complete", 18, "no_mask"),
+                                             ("complete", 8, "bad_tag")])
+CASES["kept_frame_is_honest"] = ([honest()[1]] + honest(18) + honest(), None, False,
+                                 [("complete", 18, "no_mask"), ("complete", 8, "accepted")])
 
 # The counter and the partial names written down in advance for some cases.
 STATE = {
@@ -163,6 +218,9 @@ STATE = {
     "loose_skips_a_missing_mask": (1, []),
     "strict_no_children_is_not_counted": (1, []),
     "child_frames_before_parent": (2, []),
+    "children_partial_before_parent": (3, []),
+    "kept_frame_differs": (1, []),
+    "kept_frame_is_honest": (1, []),
 }
 
 
@@ -291,6 +349,21 @@ class ReceiverTests(unittest.TestCase):
             self.assertEqual(self.lean[name]["masks"],
                              [9, 10, 11, 12, 13, 14, 15, 16, 34, 35], name)
 
+    def test_both_children_and_a_kept_frame(self):
+        self.assertEqual(SENDER["parent"], FRAMES)       # the sender reproduces the vectors
+        self.assertEqual(SENDER["right"], CHILD)
+        self.assertTrue(SENDER["parent_ok"] and SENDER["left_ok"])
+        acks = {8: ACK, 16: SIBLING_ACK, 17: CHILD_ACK}
+        for name in ("both_children_16_first", "both_children_17_first",
+                     "children_partial_before_parent"):
+            windows = self.lean[name]["windows"]
+            self.assertEqual([w["ack"] for w in windows], [acks[w["name"]] for w in windows])
+            self.assertEqual(self.lean[name]["masks"], list(range(9, 16)) + list(range(32, 36)))
+        self.assertEqual([w["used"] for w in
+                          self.lean["children_partial_before_parent"]["windows"]], [7, 1, 1])
+        for name in ("kept_frame_differs", "kept_frame_is_honest"):
+            self.assertEqual([w["used"] for w in self.lean[name]["windows"]], [4, 3], name)
+
     def test_written_counter_and_partial_names(self):
         for name, (checks, pending) in STATE.items():
             with self.subTest(case=name):
@@ -378,7 +451,7 @@ class HarnessTests(unittest.TestCase):
     names no part of an input value in its messages. The envelopes are not checked by it."""
 
     def run_harness(self, key=ROUND_KEY.hex(), mask=MASKS[0][1].hex(), label=LABEL.hex(),
-                    inputs=None):
+                    inputs=None, third=None, path=None):
         lake = shutil.which("lake")
         if lake is None:
             raise RuntimeError("lake is not on the path")
@@ -386,12 +459,14 @@ class HarnessTests(unittest.TestCase):
                 "checks": 0, "limit": None, "strict": False,
                 "inputs": [[route, data.hex()] for route, data in
                            (honest() if inputs is None else inputs)]}
+        if third is not None:
+            item[third] = [pair + [0] for pair in item[third]]
         with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "case.json"
-            path.write_text(json.dumps({"cases": [item]}), encoding="utf-8")
+            file = Path(folder) / "case.json"
+            file.write_text(json.dumps({"cases": [item]}), encoding="utf-8")
             return subprocess.run([lake, "env", "lean", "--run", "pilot/Receiver.lean",
-                                   str(path)], cwd=str(ROOT), stdout=subprocess.PIPE,
-                                  stderr=subprocess.PIPE, timeout=600)
+                                   str(file if path is None else path)], cwd=str(ROOT),
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=600)
 
     def test_wrong_configuration_is_refused_without_printing_values(self):
         key, mask = ROUND_KEY.hex(), MASKS[0][1].hex()
@@ -412,6 +487,13 @@ class HarnessTests(unittest.TestCase):
                 self.assertEqual(done.stdout, b"", what)
                 self.assertNotIn(MARKER.encode(), done.stderr, what)
                 self.assertNotIn(key[:16].encode(), done.stderr, what)
+
+    def test_malformed_pairs_and_a_missing_file_are_refused(self):
+        for what in (dict(third="masks"), dict(third="inputs"),
+                     dict(path=str(ROOT / "pilot" / "no-such-file.json"))):
+            with self.subTest(case=what):
+                done = self.run_harness(**what)
+                self.assertEqual((done.returncode, done.stdout), (2, b""))
 
     def test_envelopes_of_any_bytes_reach_the_receiver(self):
         done = self.run_harness(inputs=[(0, b""), (1, b"\x01"), (5, bytes(2000))] + honest())

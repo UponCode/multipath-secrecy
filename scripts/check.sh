@@ -8,7 +8,8 @@
 #      line.
 #   4. Reference frames from Lean are compared with the stored ones and with the Python code.
 #   5. Bench of two processes with three routes: delivery and failure scenarios.
-#   6. The Lean reference receiver of IC-PILOT-3 and the Python receiver on the same envelopes;
+#   6. The Lean reference receiver of IC-PILOT-3 (the stream of windows `Landing.windows`) and
+#      the Python receiver on the same envelopes;
 #      the JavaScript implementation, if node is present, on the full sets of the cases
 #      without a limit. A test, not a proof about the Python or JavaScript programs.
 #

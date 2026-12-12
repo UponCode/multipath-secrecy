@@ -273,12 +273,17 @@ bytes belong to which transition of the model and which guarantee is a theorem, 
 engineering rule and which is open.
 
 Separately from these probabilistic statements, an executable Lean receiver of this profile
-is proved to compute section 5.2 on envelope bytes for one assembly window (SOUNDNESS.md,
-section 3.6): which envelopes are frames, the first frame per name and route, and the decision
-on the first full set. Its conditions are local: the decision reaches the tag check only when
+is proved to compute the parsing, the assembly and the local decision of section 5.2 on
+envelope bytes for one assembly window (SOUNDNESS.md, section 3.6): which envelopes are
+frames, the first frame per name and route, and the decision on the first full set. The
+durable writes of section 5.2 are not part of the proof. Its conditions are local: the decision reaches the tag check only when
 the name is below `2^31`, Bob holds the mask and the check is within the limit, and the window
-starts from an empty or valid partial buffer. They are not the conditions of the bounds above,
-and the local statements do not relate the decision to the game.
+starts from an empty or valid partial buffer. They are not the conditions of the bounds above.
+For an adversary that acts on envelopes as section 3.7 of SOUNDNESS.md describes (it does not
+change a header it has not read and does not overwrite part of an unread share), the first
+decision on the name of an attempt is the step `land` of the game with edits chosen from what
+the adversary read. That the bounds above then hold for the device's executions needs a
+composition over whole executions, which is not proved.
 
 For this profile the model states three bounds in the indices `r` and `q` of rule 6: wrong
 publication, bad outcome or a matching early confirmation, at most `(5r + q)/2^64 + r/2^8446`;

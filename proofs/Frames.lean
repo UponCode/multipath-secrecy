@@ -44,7 +44,9 @@ contents; `receive_accepts` takes two tuples, the value shares and the tag share
 between them is not stated as a theorem: that the content of a frame is a pair (value share, tag
 share), that the tuple is assembled for the routes `0 … m`, and that the open name of the
 attempt is the mask number in the game. This is the frame layout from `pilot/SPEC.md`; it has
-been checked against Lean only with reference bytes. Under this gluing: if the assembled tuple
+been checked against Lean only with reference bytes. `Landing.lean` states the gluing for the
+executable receiver of `Receiver.lean` and an adversary at the level of envelopes. Under this
+gluing: if the assembled tuple
 equals the packets of the attempt after the edits, the device's step over it gives the answer of
 the step `land`. That the assembled tuple is exactly such is not asserted by a theorem: it is a
 description of what the adversary did (`deliver_setAll` says only that edits exist for any

@@ -38,7 +38,8 @@ namespace `Retry.<Module>`.
 | `JointChain.joint_sessions_both` | The joint adversary (chooses routes one by one by what it has read, brings late answers, records what it read) over a chain of any number of sessions; two-sided. | sum of `19r + 3q + 4(p + 3r)` and `60r + 10q + γ + 4(p + 3r)`, over `2^(w+1)` |
 | `JointChain.joint_chain_bad` | Bad outcome anywhere in a chain of the joint game; a matched late answer counts as far as a bounded payoff parameter counts it. | sum of `11r + 2q + 2(p + 3r)` and `60r + 10q + γ + 2(p + 3r)`, over `2^(w+1)` |
 | `JointChain.joint_spare_chain` | Key supply in a chain of the joint game, against the average over a list of valid value tuples; two-sided. | the bound of `joint_sessions_both` |
-| `Receiver.pilot3_complete`, `Receiver.parse_sound`, `Receiver.decide_check` | For one `IC-PILOT-3` assembly window, the executable Lean receiver parses envelope bytes and decides on the first complete set. It uses `Pilot.receiveVeiled` when the name can have children, Bob holds the mask and the check is within budget; otherwise it refuses (no children, no mask, limit). An honest round with matching session parameters (round key, mask, label) is accepted under these conditions (`Receiver.pilot3_honest`). The proof assumes an empty buffer or a valid partial buffer and covers no eviction. The bench runs this very function. | functional correctness, no bound |
+| `Receiver.pilot3_complete`, `Receiver.parse_sound`, `Receiver.decide_check` | For one `IC-PILOT-3` assembly window, the executable Lean receiver parses envelope bytes and decides on the first complete set. It uses `Pilot.receiveVeiled` when the name can have children, Bob holds the mask and the check is within budget; otherwise it refuses (no children, no mask, limit). The assembly theorems allow an empty or valid partial buffer and exclude eviction. Starting with an empty buffer, the receiver accepts the three honest envelopes in route order when the session label, round key and mask match, the name can have children and the check is within budget (`Receiver.pilot3_honest`). The bench runs this very function. | functional correctness, no bound |
+| `Landing.window_land_answer`, `Landing.stream_lands`, `Landing.device_strategy_is_land` | An adversary at the level of envelopes: for one attempt in flight it sees the shares on the routes it reads, then delivers the honest frames late, repeated or not at all, shifts or replaces a share whole, and adds envelopes of its own. For every such strategy the edits are one function of what it read, and the receiver's first decision on the attempt's name, in the stream of windows the bench runs from an empty buffer, is the step `land` of the game with those edits: acceptance by `Veil.vAcc`, material from `Veil.vTheir`, confirmation from `Veil.vReply`. Excluded by the model: changing the header of a frame that was not read, and overwriting part of an unread share. | functional correspondence, no bound |
 
 `γ` is the coefficient of the added term `γ/2^(w+1)` for a receipt named before its issue; it
 satisfies `2·a·2^(w+1) ≤ γ·2^κ`, where `a` bounds the number of guesses and the receipt mask has
@@ -68,9 +69,13 @@ the adversary without saying so in a hypothesis.
 
 No statement about the Python or JavaScript programs follows from the proofs: they are tied to
 the model by test vectors and tests only. The Lean reference receiver is proved to compute the
-frame parsing, the assembly and the local decision of the model; its decisions are not yet
-related to the steps of the game, and its agreement with the Python receiver is tested, not
-proved. No chain theorem has a ready form for a profile; the numbers are
+frame parsing, the assembly and the local decision of the model. For an adversary that acts
+on envelopes without changing a header it has not read and without overwriting part of an
+unread share, the receiver's first decision on the name of an attempt is the step `land` of
+the game with edits chosen from what the adversary read. That a whole execution of the
+devices is one run of a plan of the game, so that the game's bounds hold for the device's
+executions directly, is not proved. The receiver's agreement with the Python receiver is
+tested, not proved. No chain theorem has a ready form for a profile; the numbers are
 added per session. For chains, the comparison world for supplied keys is an average, not an
 explicit game, and whether an explicit game exists for the comparison with values without
 tickets is open. Timing, frame sizes, availability, keys at rest, side channels and the
@@ -83,6 +88,7 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 | --- | --- |
 | `proofs/` | The Lean development: 66 modules and `Audit.lean`. Each module header states what is proved, the model or assumptions, and what is not here. |
 | `proofs/Audit.lean` | Axiom audit over all project declarations. |
+| `proofs/Landing.lean` | The receiver and the step `land` of the game: the adversary at the level of envelopes, the edits chosen from what it reads, the stream of windows the bench runs. |
 | `proofs/Receiver.lean` | The executable reference receiver and the proofs of what it computes, from envelope bytes to Bob's decision. |
 | `pilot/SPEC.md` | Byte-level device specification of `IC-PILOT-3` and of the profiles `IC-PILOT-4` (two routes) and `IC-PILOT-5` (128-bit tags). |
 | `pilot/TRANSITIONS.md` | Every step of the game and every device action, classified as theorem, engineering rule with a test, or open. |
@@ -122,8 +128,8 @@ the header of `pilot/Receiver.lean`).
 
 The check counts only with exit code 0. Exit code 2 means that `nanoda_bin` was not found: the
 independent re-check was skipped and the check is incomplete. In the last complete run the axiom
-audit covered 10 643 declarations, nanoda re-checked 3 695 of 3 695 public theorems, and the bench
-passed 127 endpoint and vector tests, 60 two-process tests and 9 reference-receiver tests.
+audit covered 10 838 declarations, nanoda re-checked 3 755 of 3 755 public theorems, and the bench
+passed 127 endpoint and vector tests, 60 two-process tests and 11 reference-receiver tests.
 
 ## Status
 

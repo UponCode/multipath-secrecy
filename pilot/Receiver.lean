@@ -1,22 +1,26 @@
 import Lean
-import Receiver
+import Landing
 
 set_option autoImplicit false
 
 /-! The bench entry of the reference receiver of `IC-PILOT-3`.
 
 `lake env lean --run pilot/Receiver.lean CASES.json` reads test cases, converts their
-hexadecimal fields to bytes and runs `Retry.Receiver.pilot3Receiver` on the bytes of the
-envelopes, window after window, until the inputs are used up. The proved function gets every
-envelope whole, with the number of the input it arrived on; parsing, assembly and the decision
-happen inside it. This file only converts the test input and prints the results.
+hexadecimal fields to bytes and runs `Retry.Landing.windows` with the receiver of `IC-PILOT-3`
+(`Retry.Receiver.pilot3Receiver`) on the bytes of the envelopes: window after window, until the
+inputs are used up. The proved functions get every envelope whole, with the number of the input
+it arrived on; parsing, assembly, the decision and the passing of the buffer and of Bob's state
+from one window to the next happen inside them. This file only converts the test input and
+prints the results.
 
 A case is an object with `name`, `round_key` (1,064 bytes), `label` (8 bytes), `masks` (pairs of
 a name and 8 bytes), `limit` (a number or null), `strict` (a boolean), `checks` (a number) and
-`inputs` (pairs of an input number and the bytes of an envelope). Byte fields are lowercase
-hexadecimal. The configuration must have the sizes of the profile (key 1,064 bytes, label and
-masks 8 bytes); otherwise, or on any other input error, the program prints a message that names
-the field and the position but no input value, and exits with code 2 without results. The bytes
+`inputs` (pairs of an input number and the bytes of an envelope). A pair has exactly two
+elements. Byte fields are lowercase hexadecimal. The configuration must have the sizes of the
+profile (key 1,064 bytes, label and masks 8 bytes). On an unreadable file, invalid JSON, a
+missing or ill-typed field, a malformed pair, bad hexadecimal or a wrong size, the program
+prints a message that names the field and the position but no input value, and exits with code
+2 without results. The bytes
 of the envelopes are not checked here: they go to the receiver as they are. The output names,
 for each window, the outcome, the name, the decision, the confirmation frame and the number of
 inputs consumed; at the end, the names of the masks Bob holds, the counter and the names with a
@@ -72,8 +76,9 @@ private def pairs (j : Json) (key : String) : Except String (List (Nat × Bytes)
     let item := p.1
     let what := s!"{key}[{p.2}]"
     let xs ← arrOf what item
-    let some a := xs[0]? | throw s!"{what} needs two elements"
-    let some b := xs[1]? | throw s!"{what} needs two elements"
+    if xs.size != 2 then throw s!"{what} needs exactly two elements"
+    let some a := xs[0]? | throw s!"{what} needs exactly two elements"
+    let some b := xs[1]? | throw s!"{what} needs exactly two elements"
     return (← natOf what a, ← fromHex what (← strOf what b))
 
 /-- The configuration has exactly the sizes of `IC-PILOT-3`: a round-hash key of 1,064 bytes, a
@@ -96,25 +101,13 @@ private def ackOf : Decision 1024 8 → String
   | .accepted _ ack => toHex ack
   | _ => ""
 
-/-- Run windows until the inputs are used up; at most `fuel` windows. -/
-private def run (key : Bytes) (cfg : Config) (label : Bytes) :
-    Nat → Buffer (Body 1024 8) → State 8 → List (Nat × Bytes) →
-      List Json × Buffer (Body 1024 8) × State 8
-  | 0, buf, st, _ => ([], buf, st)
-  | fuel + 1, buf, st, inputs =>
-    let r := pilot3Receiver key cfg label buf st inputs
-    match r.outcome with
-    | .incomplete =>
-      ([Json.mkObj [("outcome", "incomplete"), ("used", toJson r.used)]], r.buffer, r.state)
-    | .complete i d =>
-      let here := Json.mkObj [("outcome", "complete"), ("name", toJson i),
-        ("decision", toJson (decisionName d)), ("ack", toJson (ackOf d)),
-        ("used", toJson r.used)]
-      let rest := inputs.drop r.used
-      if rest.isEmpty then ([here], r.buffer, r.state)
-      else
-        let (more, buf', st') := run key cfg label fuel r.buffer r.state rest
-        (here :: more, buf', st')
+/-- One window as printed. -/
+private def windowJson (r : Result 1024 8) : Json :=
+  match r.outcome with
+  | .incomplete => Json.mkObj [("outcome", "incomplete"), ("used", toJson r.used)]
+  | .complete i d =>
+    Json.mkObj [("outcome", "complete"), ("name", toJson i),
+      ("decision", toJson (decisionName d)), ("ack", toJson (ackOf d)), ("used", toJson r.used)]
 
 private def insertSorted (n : Nat) : List Nat → List Nat
   | [] => [n]
@@ -135,8 +128,11 @@ private def runCase (c : Json) : Except String Json := do
   let checks ← natOf "checks" (← field c "checks")
   let inputs ← pairs c "inputs"
   let st : State 8 := ⟨masks.map (fun (n, bs) => (n, ofBytes (8 * 8) bs)), checks⟩
-  let (windows, buf, st') := run key ⟨limit, strict⟩ label (inputs.length + 1) [] st inputs
-  return Json.mkObj [("name", toJson name), ("windows", toJson windows),
+  let rs := Retry.Landing.windows 2 (pilot3Hash key) ⟨limit, strict⟩ label (inputs.length + 1)
+    [] st inputs
+  let buf := (rs.getLast?.map (·.buffer)).getD []
+  let st' := (rs.getLast?.map (·.state)).getD st
+  return Json.mkObj [("name", toJson name), ("windows", toJson (rs.map windowJson)),
     ("masks", toJson (sortNats (st'.masks.map (·.1)))), ("checks", toJson st'.checks),
     ("pending", toJson (sortNats (buf.map (·.1))))]
 
@@ -146,7 +142,10 @@ def main (args : List String) : IO UInt32 := do
   let some path := args.head? | do
     IO.eprintln "usage: lake env lean --run pilot/Receiver.lean CASES.json"
     return 2
-  let text ← IO.FS.readFile path
+  let read ← (IO.FS.readFile path).toBaseIO
+  let .ok text := read | do
+    IO.eprintln "the input file cannot be read"
+    return 2
   -- The whole input is checked before anything is printed: on an error there is no result.
   match (do
       let j ← (Lean.Json.parse text).mapError fun _ => "the input is not valid JSON"
