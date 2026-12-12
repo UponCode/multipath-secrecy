@@ -590,9 +590,57 @@ device's side only; nothing in it is about the game, and no check limit is neede
   9 → 9 → 8.
 
 Boundaries. The own sendings of the game for these windows, one plan with a budget fixed for all
-views, the stop at an accepted own set and the agreement of the masks are not covered here.
+views, the stop at an accepted own set and the agreement of the masks are in section 3.11.
 Windows after the decision on the attempt and between attempts, the check limit, confirmations,
 restarts and Alice's masks are not related.
+
+### 3.11 Own windows before the decision on the attempt, against one plan
+
+`proofs/Foreign.lean` relates any finite number of windows of the adversary's own sets, before the
+first decision on the first root attempt of a session, to one plan of `Veil.veilX`. The setting:
+eight shared masks, one attempt in flight, an empty initial buffer, `cfg.limit = none`, and a
+strategy that chooses its moves from the view.
+
+* The foreign tuples. `Foreign.foreignOf` takes the entries of `Trace.viewTuples` before the first
+  entry of the target's name; it reads the moves and the public parameters only.
+  `foreign_before`, `foreign_miss`: with or without a decision on the target, the windows before it
+  (all windows, without one) are Bob's decisions on `foreignOf`, one after another from his state
+  at the start.
+* The budget. `budget_exists`: for every strategy there is one number, fixed before any view,
+  bounding its moves and so its foreign tuples for every view; the views of a profile are finitely
+  many. The proof does not compute it, and it has no useful size. `budget_not_uniform`: no one
+  number serves every strategy.
+* The plan. `soloFor` gives the game's own sending at the place of the name of a foreign tuple,
+  for a number below `2^31` that a place has, with the sums of the shares of the tuple; nothing
+  otherwise. A known place whose mask is spent (a repeated name) gets an own sending that passes no
+  check. `foreignNode` puts the own sendings one after another, each using one unit of the
+  budget, before `Attempt.afterStart`; `foreignPlan` starts the attempt first.
+  `foreignPlan_incomplete`: the plan reads at most `m` routes when the taps and the continuations
+  do.
+* The game along the own sendings. `chain_rejects`: when Bob rejects every foreign tuple, the
+  count of the game is that of the tail after the own sendings, from a ledger where only Bob's side
+  changed and a pool where Bob's half was taken at each place of a rejected tuple; the masks agree
+  with Bob's state after the tuples, the target's cell and flight are as before and the attempt is
+  in flight. `chain_stops`: when Bob accepts one, the count is the verdict on the state marked
+  forged times the variants of the remaining sendings: the game stops at the own sending of the
+  first accepted tuple. No invariant is claimed after the stop.
+* The first root attempt. `foreign_delivered`: when the target is decided after the windows
+  `pre`, an accepted foreign tuple stops the game before `land`; otherwise the node after the own
+  sendings is `land` at the attempt's place with the attempt in flight, the decision on the target
+  is the answer of `land` with Alice's mask and the edits chosen from the moves, and the masks
+  agree after it. `foreign_missed`, `foreign_missed_done`: when `ready` fails, an accepted foreign
+  tuple stops the game before `quiet`; otherwise the node after the own sendings is `quiet`, the
+  masks agree, and with `quiet` fixed to `.done` the count is the verdict on the state not marked
+  forged.
+* Examples. The own sendings for 9 → 9 → 8 (twice at the place 1) and 32 → 9 → 8 (once).
+  `accepted_undelivered`: a set of 10 accepted while the attempt is not delivered stops the game.
+  `repeat_delivered_agrees`: 9 → 9 → 8 delivered, both sets of 9 rejected, the masks agree after
+  `land`.
+
+Boundaries. The plan has one own sending per foreign tuple with a place, so its budget grows with
+the strategy; a shorter plan is not covered. Windows after the decision on the attempt, between
+attempts, more than one attempt in flight, the check limit, confirmations, restarts and Alice's
+masks are not related. The bounds of the game are not derived for the device's executions.
 
 ## 4. Assumptions that are not theorems
 
@@ -647,7 +695,7 @@ hypothesis of a theorem.
   receiver (section 3.6) is a program about which theorems are stated; its relation to the
   game is proved for the local computation of `land` (section 3.7) and for the first attempts
   of a session, with one own window of the adversary before the first decision on the target
-  (sections 3.8 and 3.9),
+  (sections 3.8, 3.9 and 3.11),
   not for whole executions, and the whole queue of the bench
   (eviction by age and number) is not proved.
 * Chains of the joint game have no profile-form theorem: there is no `pilot3_…` instance for

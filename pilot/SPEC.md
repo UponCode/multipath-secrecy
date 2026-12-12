@@ -293,8 +293,10 @@ of the window's name, or no step for a name no place has; the receiver accepts t
 exactly when the game's own sending passes, and then the game stops with the forgery flag set
 before `land`; otherwise the masks agree again after the attempt lands, without a check limit
 (section 3.9 of SOUNDNESS.md). For any number of such windows the receiver's windows are a scan
-of the parsed frames whose names and foreign sets the adversary can compute (section 3.10); their
-relation to the game is not proved yet. That the bounds above then hold for the device's executions needs a
+of the parsed frames whose names and foreign sets the adversary can compute (section 3.10).
+Against one plan with a budget fixed before the view, an accepted foreign set stops the game at
+the forged state, and otherwise the masks agree after every own sending and after the target
+lands (section 3.11). That the bounds above then hold for the device's executions needs a
 composition over whole executions, which is not proved.
 
 For this profile the model states three bounds in the indices `r` and `q` of rule 6: wrong
