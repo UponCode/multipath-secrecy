@@ -98,7 +98,8 @@ A round value `raw` of 1,056 bytes is cut into four fields:
 
 1. Each frame must be 1,068 bytes and all three must carry the same name `i` with
    `8 ≤ i < 2^31`; otherwise it is a format error and nothing changes.
-2. If Bob holds no round mask for `i`, answer nothing and change nothing.
+2. If Bob holds no round mask for `i`, answer nothing and change nothing but, with strict
+   counting, the counter of checks (section 8, rule 6).
 3. Delete the round mask `pad` of `i` from durable storage.
 4. `raw` is the XOR of the three 1,056-byte value parts. `tag'` is the XOR of the three 8-byte
    tag parts.
@@ -270,6 +271,14 @@ counts as a route that is read, and the site has to show how it rules out such e
 the transfer of unread shares between attempts. `TRANSITIONS.md` lists, step by step, which
 bytes belong to which transition of the model and which guarantee is a theorem, which is an
 engineering rule and which is open.
+
+Separately from these probabilistic statements, an executable Lean receiver of this profile
+is proved to compute section 5.2 on envelope bytes for one assembly window (SOUNDNESS.md,
+section 3.6): which envelopes are frames, the first frame per name and route, and the decision
+on the first full set. Its conditions are local: the decision reaches the tag check only when
+the name is below `2^31`, Bob holds the mask and the check is within the limit, and the window
+starts from an empty or valid partial buffer. They are not the conditions of the bounds above,
+and the local statements do not relate the decision to the game.
 
 For this profile the model states three bounds in the indices `r` and `q` of rule 6: wrong
 publication, bad outcome or a matching early confirmation, at most `(5r + q)/2^64 + r/2^8446`;

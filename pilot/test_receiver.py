@@ -1,20 +1,27 @@
 """The Lean reference receiver of IC-PILOT-3 against the Python receiver, on the same bytes.
 
-Every case is a list of envelopes, each with the number of the input it arrived on. The same
-envelopes go to three receivers:
+Every case is a list of envelopes, each with the number of the input it arrived on.
 
-* the Lean function `Retry.Receiver.pilot3Receiver`, run by `lake env lean --run
-  pilot/Receiver.lean` on the whole envelopes; what it computes is proved in
-  `proofs/Receiver.lean`;
-* the Python receiver: `open_envelope`, `RoundSets.offer` and `Endpoint.receive_round`, the code
-  the bench process runs (`link.receive_records`), on a real store;
-* where its interface allows it, the independent JavaScript implementation: it has no envelope
-  layer and no limits, so it gets each full set that the Python assembly produced.
+* Lean and Python get the same envelopes in every case. Lean: the function
+  `Retry.Receiver.pilot3Receiver`, run by `lake env lean --run pilot/Receiver.lean` on the whole
+  envelopes; what it computes is proved in `proofs/Receiver.lean`. Python: `open_envelope`,
+  `RoundSets.offer` and `Endpoint.receive_round`, the code the bench process runs
+  (`link.receive_records`), on a real store. Compared: for each window the outcome, the name,
+  the decision, the confirmation frame and the number of inputs consumed; at the end the counter
+  and the NAMES of the masks Bob holds and of the names left with a partial set. Not compared
+  directly: the values of the masks, the contents of partial sets and the issued material. The
+  values of the child masks are exercised by the cases that accept round 17 of the reference
+  vectors, which needs the mask that accepting round 8 produced.
+* The JavaScript implementation has no envelope layer and no limits. In the cases without a
+  limit it gets each full set that the Python assembly produced; compared are its decisions,
+  its confirmation frames and the names of the masks it holds at the end.
+* Each case also has a written expectation of the outcome, name and decision of each window;
+  some cases add the counter and the partial names, or the confirmation frame.
 
-The decisions, the confirmation frames, the masks Bob holds afterwards, the counter and the
-names left with a partial set must agree, and must equal the expectation written in the case.
-Agreement is a test on these inputs, not a proof about the Python or JavaScript programs. Keys
-are synthetic, taken from the public stream of the reference vectors; no key value is printed.
+Agreement is a test on these inputs, not a proof about the Python or JavaScript programs. The
+harness tests at the end check that `pilot/Receiver.lean` refuses a configuration of the wrong
+size and prints no part of an input value on an error. Keys are synthetic, taken from the public
+stream of the reference vectors; no key value is printed.
 
 Run from the repository root: python -B pilot/test_receiver.py. It needs `lake` on the path.
 """
@@ -47,9 +54,13 @@ SEED = public_bytes(0, 2160)            # the provisioning input of the referenc
 ROUND_KEY = SEED[1032:2096]
 MASKS = [(8 + k, SEED[2096 + 8 * k:2104 + 8 * k]) for k in range(8)]
 LABEL = bytes(range(0xA1, 0xA9))
-VECTOR = json.loads((HERE / "vectors-3.json").read_text(encoding="utf-8"))["rounds"][0]
+ROUNDS = json.loads((HERE / "vectors-3.json").read_text(encoding="utf-8"))["rounds"]
+VECTOR = ROUNDS[0]
 FRAMES = [bytes.fromhex(frame) for frame in VECTOR["shares"]]   # the round named 8
 ACK = VECTOR["ack"]
+CHILD = [bytes.fromhex(frame) for frame in ROUNDS[1]["shares"]]  # the round named 17
+CHILD_ACK = ROUNDS[1]["ack"]
+NO_CHILDREN = "no encodable children for this attempt"   # Python's message for 2^31 and up
 
 
 def renamed(frame, name):
@@ -67,6 +78,10 @@ def share(route, frame, label=LABEL, kind=KIND_SHARE, wire_route=None):
 
 def honest(name=8):
     return [share(j, renamed(frame, name)) for j, frame in enumerate(FRAMES)]
+
+
+def child():
+    return [share(j, frame) for j, frame in enumerate(CHILD)]
 
 
 # name: (inputs, limit, strict, expected (outcome, name, decision) per window, extra checks)
@@ -108,6 +123,46 @@ CASES = {
     "replay": (honest() + honest(), None, False,
                [("complete", 8, "accepted"), ("complete", 8, "no_mask")]),
     "empty": ([], None, False, [("incomplete", None, None)]),
+    # Round 17 is accepted only with the mask that accepting round 8 produced (its second child).
+    "parent_then_child": (honest() + child(), None, False,
+                          [("complete", 8, "accepted"), ("complete", 17, "accepted")]),
+    "child_frames_before_parent": (child()[:2] + honest() + child()[2:], None, False,
+                                   [("complete", 8, "accepted"), ("complete", 17, "accepted")]),
+    "child_first": (child() + honest() + child(), None, False,
+                    [("complete", 17, "no_mask"), ("complete", 8, "accepted"),
+                     ("complete", 17, "accepted")]),
+    "partial_child_left": (honest() + child()[:2], None, False,
+                           [("complete", 8, "accepted"), ("incomplete", None, None)]),
+    "frame_one_byte_long": ([share(0, FRAMES[0] + b"x")] + honest()[1:], None, False,
+                            [("incomplete", None, None)]),
+    "limit_after_first_strict": (honest() + child(), 1, True,
+                                 [("complete", 8, "accepted"), ("complete", 17, "limit")]),
+    "limit_after_first_loose": (honest() + child(), 1, False,
+                                [("complete", 8, "accepted"), ("complete", 17, "limit")]),
+    "strict_counts_a_missing_mask": (child() + honest(), 1, True,
+                                     [("complete", 17, "no_mask"), ("complete", 8, "limit")]),
+    "loose_skips_a_missing_mask": (child() + honest(), 1, False,
+                                   [("complete", 17, "no_mask"), ("complete", 8, "accepted")]),
+    "strict_no_children_is_not_counted": (honest(2 ** 31) + honest(), 1, True,
+                                          [("complete", 2 ** 31, "no_children"),
+                                           ("complete", 8, "accepted")]),
+}
+for order in ((0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)):
+    CASES["order_%d%d%d" % order] = ([honest()[j] for j in order], None, False,
+                                     [("complete", 8, "accepted")])
+
+# The counter and the partial names written down in advance for some cases.
+STATE = {
+    "incomplete": (0, [8]),
+    "noise_and_order": (1, [9]),
+    "partial_child_left": (1, [17]),
+    "frame_one_byte_long": (0, [8]),
+    "limit_after_first_strict": (1, []),
+    "limit_after_first_loose": (1, []),
+    "strict_counts_a_missing_mask": (1, []),
+    "loose_skips_a_missing_mask": (1, []),
+    "strict_no_children_is_not_counted": (1, []),
+    "child_frames_before_parent": (2, []),
 }
 
 
@@ -140,7 +195,8 @@ def run_lean(cases):
                               cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               timeout=1800)
     if done.returncode != 0:
-        raise RuntimeError("the Lean receiver failed: " + done.stderr.decode("utf-8", "replace"))
+        raise RuntimeError("the Lean receiver failed: " + done.stderr.decode("utf-8", "replace")
+                           + done.stdout.decode("utf-8", "replace"))
     return {case["name"]: case for case in json.loads(done.stdout)["cases"]}
 
 
@@ -173,7 +229,11 @@ def run_python(name, inputs, limit, strict, folder):
                 decision = "accepted" if ack is not None else ("bad_tag" if held else "no_mask")
             except SessionLimit:
                 decision = "limit"
-            except ValueError:
+            except ValueError as error:
+                # Only the refusal of a name without encodable children is a decision; any
+                # other error of the Python receiver is a failure of the test.
+                if number < 2 ** 31 or str(error) != NO_CHILDREN:
+                    raise
                 decision = "no_children"
             windows.append({"outcome": "complete", "name": number, "decision": decision,
                             "ack": ack.hex() if ack is not None else "",
@@ -224,6 +284,18 @@ class ReceiverTests(unittest.TestCase):
     def test_an_honest_round_answers_with_the_reference_confirmation(self):
         self.assertEqual(self.lean["honest"]["windows"][0]["ack"], ACK)
         self.assertEqual(self.lean["honest"]["masks"], [9, 10, 11, 12, 13, 14, 15, 16, 17])
+        # Round 17 needs the value of the mask that accepting round 8 stored under 17.
+        for name in ("parent_then_child", "child_frames_before_parent"):
+            acks = [w["ack"] for w in self.lean[name]["windows"]]
+            self.assertEqual(acks, [ACK, CHILD_ACK], name)
+            self.assertEqual(self.lean[name]["masks"],
+                             [9, 10, 11, 12, 13, 14, 15, 16, 34, 35], name)
+
+    def test_written_counter_and_partial_names(self):
+        for name, (checks, pending) in STATE.items():
+            with self.subTest(case=name):
+                self.assertEqual((self.lean[name]["checks"], self.lean[name]["pending"]),
+                                 (checks, pending))
 
     def test_what_changes_and_what_does_not(self):
         # An incomplete set spends no mask and keeps its name pending; a bad tag spends it;
@@ -279,6 +351,10 @@ class ReceiverTests(unittest.TestCase):
                         answer = call(op="receive_round",
                                       frames=[frame.hex() for frame in frames.routes])
                         if "error" in answer:
+                            # The JavaScript program reports a format error; the only one
+                            # expected on these sets is a name from 2^31.
+                            self.assertEqual(answer, {"error": "format"})
+                            self.assertGreaterEqual(number, 2 ** 31)
                             decisions.append(("no_children", ""))
                         elif answer["ack"] is None:
                             decisions.append(("bad_tag" if held else "no_mask", ""))
@@ -292,6 +368,56 @@ class ReceiverTests(unittest.TestCase):
                     peer.stdin.close()
                     peer.wait(timeout=10)
                     peer.stdout.close()
+
+
+MARKER = "0123456789abcd"     # a recognisable fragment written into broken input values
+
+
+class HarnessTests(unittest.TestCase):
+    """`pilot/Receiver.lean` refuses a configuration of the wrong size before any decision and
+    names no part of an input value in its messages. The envelopes are not checked by it."""
+
+    def run_harness(self, key=ROUND_KEY.hex(), mask=MASKS[0][1].hex(), label=LABEL.hex(),
+                    inputs=None):
+        lake = shutil.which("lake")
+        if lake is None:
+            raise RuntimeError("lake is not on the path")
+        item = {"name": "synthetic", "round_key": key, "label": label, "masks": [[8, mask]],
+                "checks": 0, "limit": None, "strict": False,
+                "inputs": [[route, data.hex()] for route, data in
+                           (honest() if inputs is None else inputs)]}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "case.json"
+            path.write_text(json.dumps({"cases": [item]}), encoding="utf-8")
+            return subprocess.run([lake, "env", "lean", "--run", "pilot/Receiver.lean",
+                                   str(path)], cwd=str(ROOT), stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, timeout=600)
+
+    def test_wrong_configuration_is_refused_without_printing_values(self):
+        key, mask = ROUND_KEY.hex(), MASKS[0][1].hex()
+        broken = {
+            "malformed key": dict(key=MARKER + "zz" + key[16:]),
+            "malformed mask": dict(mask=MARKER + "zz"),
+            "characters after a mask": dict(mask=MARKER + "ef" + "zz"),
+            "key one byte long": dict(key=key + "00"),
+            "mask one byte long": dict(mask="ff" + mask),
+            "key one byte short": dict(key=key[:-2]),
+            "mask one byte short": dict(mask=mask[2:]),
+            "label one byte short": dict(label=LABEL.hex()[:-2]),
+        }
+        for what, change in broken.items():
+            with self.subTest(case=what):
+                done = self.run_harness(**change)
+                self.assertEqual(done.returncode, 2, what)
+                self.assertEqual(done.stdout, b"", what)
+                self.assertNotIn(MARKER.encode(), done.stderr, what)
+                self.assertNotIn(key[:16].encode(), done.stderr, what)
+
+    def test_envelopes_of_any_bytes_reach_the_receiver(self):
+        done = self.run_harness(inputs=[(0, b""), (1, b"\x01"), (5, bytes(2000))] + honest())
+        self.assertEqual(done.returncode, 0)
+        windows = json.loads(done.stdout)["cases"][0]["windows"]
+        self.assertEqual([(w["decision"], w["used"]) for w in windows], [("accepted", 6)])
 
 
 if __name__ == "__main__":

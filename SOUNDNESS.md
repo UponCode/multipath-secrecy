@@ -305,25 +305,35 @@ inside the function.
   the decision, not in the format. `Receiver.raw_fields`: the issued fields are the byte ranges
   of section 5 of `pilot/SPEC.md`.
 * Assembly and window. `Receiver.window_incomplete` and `Receiver.window_complete` (stated for the
-  instance as `Receiver.pilot3_incomplete`, `pilot3_complete`): for every sequence of inputs,
-  the function either consumes them all without a full set and changes nothing in Bob's state,
+  instance as `Receiver.pilot3_incomplete`, `pilot3_complete`). Both assume of the buffer the
+  window starts with that it represents some earlier frames (`Receiver.Represents`) among
+  which no set is full (`Receiver.NoneFull`); the empty buffer qualifies
+  (`Receiver.represents_nil`, `nonefull_nil`), and the buffer a window leaves qualifies again.
+  Under this, for every sequence of inputs, the function either consumes them all without a full set and changes nothing in Bob's state,
   or stops at the first input after which some set is full; the set is `Frames.gather` of the
   frames that parsed (first frame per name and route, `Frames.firstOn`); the decision and the
   new state are those of `Receiver.decideRound`; the buffer left represents the arrived frames
   without that name.
-* Decision. `Receiver.decide_check`: when the check is reached, the decision is
+* Decision. The first full set goes to `Receiver.decideRound`. It reaches
+  `Pilot.receiveVeiled` only when the name can have children (below `2^31`), Bob holds the
+  mask and the check is within the limit; with a limit of 0 even an honest set is refused.
+  `Receiver.decide_check`: when the check is reached, the decision is
   `Pilot.receiveVeiled` with Bob's mask on the value shares and the tag shares; a mismatch spends
   the mask, a match issues the material, answers with the name followed by the confirmation
   string and stores the child masks. `Receiver.decide_noChildren`, `decide_limit_strict`,
-  `decide_noMask`, `decide_limit_loose` give the refusals; `Receiver.decide_accepted_iff` the exact
-  condition of acceptance. `Receiver.window_honest` and `pilot3_honest`: an honest round is
-  accepted, so these hypotheses are reachable at the real widths.
+  `decide_noMask`, `decide_limit_loose` give the refusals and what they change: a name from
+  `2^31` and a refusal at the limit change nothing; without a mask the masks do not change,
+  but strict counting has already counted the set. `Receiver.decide_accepted_iff` gives the
+  exact condition of acceptance. `Receiver.window_honest` and `pilot3_honest`: an honest round
+  is accepted when the envelopes carry the session label, the tag is computed with Bob's mask
+  and round key, the name is in `[8, 2^31)`, Bob holds the mask and the limit is not reached;
+  so the hypotheses of `decide_check` are reachable at the real widths.
 
 Boundaries. One window: the function has no time, no eviction of partial sets and no bound on
 their number; the bench drops partial sets by age and number, which is not covered. Bob's state
 is his round masks and his check counter; durable storage, the anchor and restarts are outside.
 The round hash is `Toeplitz.hash` with the key bits used by `pilot/Vectors.lean`; that this is the
-hash of section 4 of the specification is established by the reference vectors. Nothing here
+hash of section 4 of the specification is tested on the reference vectors, not proved. Nothing here
 relates the decision to the game (`Veil.vAcc`, `vTheir`, `vReply`); `Frames.receive_accepts` and
 `receive_material` do that only for sets that are the packets of an attempt after the edits.
 Trusted: the Lean compiler and the interpreter behind `lake env lean --run`, the harness in
@@ -439,7 +449,9 @@ hypothesis of a theorem.
 
 The bench (`pilot/`) consists of a Python endpoint and a two-process harness over three
 transports, a JavaScript implementation written from `pilot/SPEC.md` and the vector files, and
-tests. Its relation to the model is by vectors and tests, not by proof.
+tests. The relation of the Python and JavaScript programs to the model is by vectors and
+tests, not by proof; the Lean reference receiver run by the bench is the exception of
+section 3.6.
 
 * Reference bytes. `pilot/Vectors.lean` evaluates the Lean definitions of the wire profiles and
   prints frames, tags, the rollover cut and the receipt. `scripts/check.sh` compares this output
@@ -452,13 +464,21 @@ tests. Its relation to the model is by vectors and tests, not by proof.
 * Interoperability. `pilot/test_interop.py` runs the Python endpoint against the JavaScript
   implementation; it needs Node.js and is not part of `check.sh`. The JavaScript implementation
   keeps its stores in memory, so storage, restarts and anchors are not checked by it.
-* Reference receiver. `pilot/test_receiver.py` gives the same envelopes to the Lean reference
-  receiver (section 3.6), to the Python receiver (`link.RoundSets` and
-  `Endpoint.receive_round`, the code the bench process runs) and, for the full sets and
-  without limits, to the JavaScript implementation; decisions, confirmation frames, the masks
-  held afterwards, the counter and the partial sets must agree and equal a written
-  expectation. This establishes agreement on those inputs; the proof covers only the Lean
-  function.
+* Reference receiver. `pilot/test_receiver.py` has 32 cases. In all of them the Lean reference
+  receiver (section 3.6) and the Python receiver (`link.RoundSets` and
+  `Endpoint.receive_round`, the code the bench process runs) get the same envelopes; compared
+  are, per window, the outcome, name, decision, confirmation frame and number of inputs
+  consumed, and at the end the counter and the names of the masks held and of the partial
+  sets. The values of the masks, the contents of partial sets and the issued material are not
+  compared directly; the values of the child masks are exercised by accepting round 17 of the
+  reference vectors, which needs the mask that accepting round 8 produced. The JavaScript
+  implementation has no envelope layer and no limits: in the 23 cases without a limit it gets
+  the full sets the Python assembly produced (25 sets in 19 cases), and its decisions,
+  confirmation frames and final mask names are compared. Every case has a written
+  expectation of the outcome, name and decision of each window; 10 cases also of the counter
+  and the partial names. Further tests check that `pilot/Receiver.lean` refuses a
+  configuration of the wrong size with exit code 2 and prints no part of an input value.
+  This establishes agreement on those inputs; the proof covers only the Lean function.
 * Classification. `pilot/TRANSITIONS.md` lists every transition of the game and every device
   action and marks each as a theorem of the model, an engineering rule with a test, or open.
 
