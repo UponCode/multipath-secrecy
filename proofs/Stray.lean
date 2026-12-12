@@ -3,13 +3,17 @@ import Attempt
 set_option autoImplicit false
 
 /-!
-# One own window of the adversary before the attempt (stage A3.1)
+# One own window of the adversary before the decision on the attempt (stage A3.1)
 
 `Attempt.lean` relates the first attempt of a session to a plan of the game when no other window
 comes before the decision on it. A window of another name decides on the adversary's own frames
 (`Landing.window_solo`); with a wrong tag it spends a mask of Bob that a plan with only the steps
 of the attempt keeps (`Attempt.other_window_breaks_agree`). Here one such window is related to the
-game's own sending `solo` of `Veil.veilX`. Everything here is without a check limit.
+game's own sending `solo` of `Veil.veilX`. The window comes after the start of the attempt and
+before the first decision on it; frames of the attempt may already be in the buffer. The main
+correspondence results `one_window_root`, `one_window_root_game` and `one_window_unnamed` assume
+no check limit; `first_window_name` and `one_window_view` hold for any configuration, and
+`solo_step` needs the check budget not reached.
 
 ## The first window, from the view
 
@@ -38,15 +42,17 @@ first when the entries arrive in order.
   with the sum of the value shares and the sum of the tag shares passes the check with Bob's half
   of the cell at `p`. When it does not (a wrong tag, or no mask), the masks agree with the pool
   after the own sending.
-* `window_no_bob_mask` — a place without Bob's half: Bob's decision is not a check, his masks stay,
-  and the own sending passes nothing and leaves the pool as it is.
+* `window_no_bob_mask` — a known place without Bob's mask: the receiver keeps its masks, and a
+  solo check cannot pass or change the pool. For an eligible other name at that place,
+  `soloStep` still schedules `solo`. A strict `noMask` decision increments the counter.
 * `window_unnamed` — a number that no place has: Bob holds no mask under it, his masks stay and
   agree with the same pool. The plan puts no step; the number is not used as a place.
 * `window_noChildren` — a number from `2^31`: Bob's whole state stays. The plan puts no step, even
   when a place has the name and Bob's half there is a mask.
 
-With strict counting the counter of checks can grow while no mask changes (`noMask`). The agreement
-of masks says nothing about the check budget.
+With strict counting and no check limit, a missing mask costs one check for an eligible name; a
+name of `2^31` or greater is refused before counting. Neither refusal changes Bob's masks, so the
+agreement of masks says nothing about the check budget.
 
 ## The plan
 
@@ -59,7 +65,7 @@ it before `Attempt.afterStart`; `windowPlan` starts the attempt first.
 * `windowPlan_incomplete`, `window_plan_game` — as `Attempt.attemptPlan_incomplete` and
   `Attempt.first_attempt_game` for this plan.
 
-## One own window before the attempt in the device's stream
+## One own window before the decision on the attempt in the device's stream
 
 The stream is the one the bench runs from an empty buffer (`Attempt.stream`). The first window
 decides on another name, the second on the attempt.
@@ -73,8 +79,9 @@ decides on another name, the second on the attempt.
   masks agree after it, the decision on the attempt is the answer of `land` with Alice's mask, and
   the masks agree after the game's `land`.
 * `one_window_root_game` — there, on acceptance the game's count at the node is the value at which
-  it stops; otherwise it is the count of `afterStart` after the own sending, the attempt is still
-  in flight, and `afterStart` is `land` at the place.
+  it stops, with the forgery flag set and before `land`, whatever the device decides later;
+  otherwise it is the count of `afterStart` after the own sending, the attempt is still in
+  flight, and `afterStart` is `land` at the place.
 * `one_window_unnamed` — from the start of a session, a window of a number no root has: no step;
   the first decision is `noChildren` or `noMask` and the masks stay; the decision on the attempt
   and the masks after `land` as above.
@@ -90,10 +97,11 @@ sending between the attempts the masks agree on the run 8 → 9 → 10.
 
 ## What is not here
 
-* More than one window before the attempt, windows after the decision on it, and windows between
-  two attempts as a theorem. `between_solo_agrees` is one run.
-* The check limit. Every result here assumes `cfg.limit = none`. With a limit, the window spends
-  budget and the decision on the attempt can become `limit`, which the game does not have.
+* More than one window before the decision on the attempt, windows after the decision on it,
+  and windows between two attempts as a theorem. `between_solo_agrees` is one run.
+* The check limit. The main correspondence results assume `cfg.limit = none`. With a limit, the
+  window spends budget and the decision on the attempt can become `limit`, which the game does
+  not have.
 * A second full tuple under the attempt's name, confirmations, restarts, Alice's masks.
 * The transfer of the game's bounds to the executions of the devices.
 -/
@@ -485,7 +493,7 @@ theorem solo_step (hash : RawB dB wB → BitVec (8 * wB)) (cfg : Config)
 `n`, the masks agreeing, Bob holds no mask under `n`; his decision on any tuple of `n` is
 `noChildren`, `limit` or `noMask`, his masks stay, and they agree with the same pool: the plan
 accounts for the window by no step. The number `n` is not used as a place. With strict counting
-the counter of checks can still grow. -/
+`noMask` counts a check and `noChildren` does not. -/
 theorem window_unnamed (hash : RawB dB wB → BitVec (8 * wB)) (cfg : Config)
     (names : List Devices.Name) (pool : List (MCell (8 * wB))) (st : State wB)
     (A : Agree names pool st.masks) (n : Nat)
@@ -507,7 +515,8 @@ theorem window_unnamed (hash : RawB dB wB → BitVec (8 * wB)) (cfg : Config)
 /-- **A place without Bob's mask.** At a place of the dictionary whose cell holds no half of Bob,
 the masks agreeing, Bob's decision on any tuple of the name is `noChildren`, `limit` or `noMask`
 and his masks stay; the game's own sending at the place passes no check and leaves the pool as it
-is. The plan may put it or not. -/
+is. For an eligible other name at that place, `soloStep` still schedules `solo`. A strict `noMask`
+decision increments the receiver's counter. -/
 theorem window_no_bob_mask (hash : RawB dB wB → BitVec (8 * wB)) (cfg : Config)
     (names : List Devices.Name) (pool : List (MCell (8 * wB))) (st : State wB)
     (A : Agree names pool st.masks) (p : Nat) (x : Devices.Name) (hx : getAt p names = some x)
@@ -741,7 +750,7 @@ theorem window_plan_game {K : Type} (hash : K → RawB dB wB → BitVec (8 * wB)
 
 end Game
 
-/-! ## One own window before the attempt in the device's stream -/
+/-! ## One own window before the decision on the attempt in the device's stream -/
 
 section OneWindow
 
@@ -757,8 +766,8 @@ theorem stream_head (hash : RawB dB wB → BitVec (8 * wB)) (cfg : Config) (labe
   · exact (List.cons.inj h).1
   · exact (List.cons.inj h).1
 
-/-- **One window before the attempt, from the view.** In the stream from an empty buffer, let
-the first window decide on another name `n` and the second on the attempt's name `wire`. Then
+/-- **One window before the decision on the attempt, from the view.** In the stream from an
+empty buffer, let the first window decide on another name `n` and the second on the attempt's name `wire`. Then
 `firstName` of the skeleton of the moves is `n`; the adversary's own inputs hold a full tuple of
 `n`, and the first window decides on the first such tuple with Bob's state at the start; `ready`
 holds for `wire`; and the second window decides, with Bob's state after the first, on the tuple of

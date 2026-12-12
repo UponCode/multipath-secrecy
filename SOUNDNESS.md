@@ -477,7 +477,7 @@ section 3.7.
 Boundaries. A whole execution of the devices is not shown to be one run of a plan of the game.
 What is missing: a window of another name before the first decision on the attempt is an own
 sending of the adversary; section 3.9 puts the game's `solo` for one such window before the
-first attempt, and more windows are not covered (`other_window_breaks_agree` shows the gap
+first decision on the target attempt, and more windows are not covered (`other_window_breaks_agree` shows the gap
 without it); confirmations,
 restarts and a second full tuple under a name are not related; the game has no check budget,
 so after a `limit` the two sides part. The invariant for the next step is `Agree` together with
@@ -485,11 +485,14 @@ distinct numbers of the names and new numbers for the children of every name not
 kept by `start`, `land` and `solo`. The bounds of the game, which hold for every incomplete
 plan, are therefore not derived here for the device's executions.
 
-### 3.9 One own window before the first attempt
+### 3.9 One own window before the first decision on the target attempt
 
-`proofs/Stray.lean` relates one window of the adversary's own frames, decided before the first
-attempt of a session, to the game's own sending `solo` of `Veil.veilX`. Every result assumes no
-check limit.
+`proofs/Stray.lean` relates one window of the adversary's own frames, decided after the first
+root attempt of a session starts and before the first decision on it, to the game's own sending
+`solo` of `Veil.veilX`. Frames of the target may already be in the buffer. The main
+correspondence results `one_window_root`, `one_window_root_game` and `one_window_unnamed` assume
+no check limit; `first_window_name` and `one_window_view` hold for any configuration, and
+`solo_step` needs the check budget not reached.
 
 * The first window, from the view. `Stray.skeleton` lists the name and route of each frame the
   moves put at Bob; it reads the moves and the public parameters only. `first_window_name`: the
@@ -503,11 +506,15 @@ check limit.
   place, its number below `2^31` and the check budget not reached, Bob accepts the adversary's
   tuple exactly when the game's own sending at that place, with the sum of the value shares and
   the sum of the tag shares, passes; when it does not (a wrong tag, or no mask) the masks agree
-  after the sending. `window_no_bob_mask`: at a place without Bob's half nothing changes on
-  either side. `window_unnamed`: a number no place has holds no mask on the device; the plan puts
+  after the sending. `window_no_bob_mask`: at a known place without Bob's mask, the receiver
+  keeps its masks and a solo check cannot pass or change the pool. For an eligible other name at
+  that place, `soloStep` still schedules `solo`. A strict `noMask` decision increments the
+  receiver's counter. `window_unnamed`: a number no place has holds no mask on the device; the plan puts
   no step and does not use the number as a place. `window_noChildren`: from `2^31` Bob's whole
   state stays, and the plan puts no step even if a place has the name. With strict counting
-  `noMask` still counts a check: the agreement of masks says nothing about the check budget.
+  and no check limit, a missing mask costs one check for an eligible name; a name of `2^31` or
+  greater is refused before counting. Neither refusal changes Bob's masks, so the agreement of
+  masks says nothing about the check budget.
 * The plan. `soloStep` gives, from the moves and the dictionary, the own sending for the first
   window when it decides on another name below `2^31` that a place has (`placeOf`), with the key
   and tag of the adversary's first full tuple of that name (`soloOf`); `windowNode` puts it before
@@ -533,7 +540,9 @@ check limit.
   masks of 8 → 10 and counts one check more; `between_solo_agrees`: with the own sending between
   the attempts the masks agree on the run 8 → 9 → 10.
 
-Boundaries. More than one window before the attempt, windows after the decision on it and windows
+Boundaries. If the adversary's set is accepted, the game stops before `land`, even when the
+device goes on to decide on the target; the agreement after `land` is for the branch where the
+game goes on. More than one window before the decision on the attempt, windows after the decision on it and windows
 between two attempts are not covered by a theorem (`between_solo_agrees` is one run). The check
 limit is not modelled by the game; with a limit a window spends budget and the decision on the
 attempt can become `limit`. Confirmations, restarts, a second full tuple under a name and Alice's
@@ -591,7 +600,8 @@ hypothesis of a theorem.
 * No theorem is a statement about the Python or JavaScript programs. The Lean reference
   receiver (section 3.6) is a program about which theorems are stated; its relation to the
   game is proved for the local computation of `land` (section 3.7) and for the first attempts
-  of a session, with one own window of the adversary before the first (sections 3.8 and 3.9),
+  of a session, with one own window of the adversary before the first decision on the target
+  (sections 3.8 and 3.9),
   not for whole executions, and the whole queue of the bench
   (eviction by age and number) is not proved.
 * Chains of the joint game have no profile-form theorem: there is no `pilot3_…` instance for
