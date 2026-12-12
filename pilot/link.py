@@ -26,7 +26,6 @@ import base64
 import decimal
 import hashlib
 import json
-import math
 import os
 import secrets
 import select
@@ -608,11 +607,53 @@ def provision_pair(folder, profile=PILOT_2, max_checks=None, max_answers=None, a
     return paths
 
 
+NAME_SPACE_STARTS = 2 ** 31 - 8   # round names i with 8 <= i < 2^31 (SPEC)
+
+
 def upper(value, digits=3):
     """A fraction as a decimal string that is never below it."""
     context = decimal.Context(prec=digits, rounding=decimal.ROUND_CEILING)
     return str(context.divide(decimal.Decimal(value.numerator),
                               decimal.Decimal(value.denominator)))
+
+
+def log2_upper(value):
+    """The binary logarithm of a fraction, rounded up to two decimals; None for zero.
+
+    The result is the least k/100 with value^100 <= 2^k, found and checked in integers, so
+    it is never below the logarithm.
+    """
+    if value <= 0:
+        return None
+    top, bottom = value.numerator ** 100, value.denominator ** 100
+
+    def holds(k):
+        return top << -k <= bottom if k < 0 else top <= bottom << k
+
+    k = top.bit_length() - bottom.bit_length() + 1
+    while not holds(k):
+        k += 1
+    while holds(k - 1):
+        k -= 1
+    return k / 100
+
+
+STORED_LIMIT = 2 ** 63 - 1   # the largest value an SQLite INTEGER column holds
+
+
+def check_limits(max_checks, max_answers, stored=False):
+    """Refuse session limits that are negative or, for a store, too large to be kept.
+
+    The command line parser has already made them integers. A limit is never replaced by a
+    smaller one: a value the store cannot hold is refused.
+    """
+    for name, limit in (("--max-checks", max_checks), ("--max-answers", max_answers)):
+        if limit is None:
+            continue
+        if limit < 0:
+            raise ValueError(name + " must not be negative")
+        if stored and limit > STORED_LIMIT:
+            raise ValueError(name + " must not exceed 2^63 - 1, the largest value a store holds")
 
 
 def limits_report(profile, max_checks, max_answers, strict=False, status=True):
@@ -626,9 +667,8 @@ def limits_report(profile, max_checks, max_answers, strict=False, status=True):
     for name in ("failure", "secrecy_stopped", "secrecy_continued"):
         value = report.pop(name, None)
         if value is not None:
-            log2 = math.log2(value.numerator) - math.log2(value.denominator)
             report[name + "_at_most"] = upper(value)
-            report[name + "_log2_at_most"] = math.ceil(log2 * 100) / 100
+            report[name + "_log2_at_most"] = log2_upper(value)
     report["status_frames"] = "used" if status else "absent in this session"
     if profile.veiled:
         report["visible_and_not_covered"] = (
@@ -641,6 +681,9 @@ def limits_report(profile, max_checks, max_answers, strict=False, status=True):
 def budget(profile, payload_mbit, max_checks, max_answers):
     """Randomness, session size and wire bytes of a profile at full blocks, without loss."""
     from fractions import Fraction
+    check_limits(max_checks, max_answers)
+    if payload_mbit is not None and payload_mbit < 0:
+        raise ValueError("--payload-mbit must not be negative")
     capacity = profile.block - BLOCK_HEADER
     fresh = profile.fresh
     frames = profile.routes + (0 if profile.veiled else 1) + 1 + 1  # shares, header, answer, data
@@ -661,11 +704,14 @@ def budget(profile, payload_mbit, max_checks, max_answers):
         report["payload_mbit_s"] = payload_mbit
         report["secret_random_mbit_s_needed"] = upper(rate * fresh / capacity, 4)
     if max_checks is not None and max_answers is not None:
-        rounds = min(max_checks, max_answers)
+        # Honest starts are also bounded by the name space of a session; this cap is on
+        # what a session can carry, not on the adversary's budget of presented checks.
+        rounds = min(max_checks, max_answers, NAME_SPACE_STARTS)
         report["rounds_per_session_at_most"] = rounds
+        report["starts_in_the_name_space_at_most"] = NAME_SPACE_STARTS
         report["file_bytes_per_session_at_most"] = rounds * capacity
         report["file_gib_per_session_at_most"] = upper(Fraction(rounds * capacity, 2 ** 30), 4)
-        if rate:
+        if rate and rounds:
             seconds = Fraction(rounds * capacity * 8) / (rate * 1000000)
             report["seconds_until_the_session_is_used_up"] = upper(seconds, 4)
             report["sessions_per_day_at_this_rate"] = upper(Fraction(86400) / seconds, 4)
@@ -1660,6 +1706,11 @@ def main():
     receiver.add_argument("--stop-after", type=int, help="test hook: exit after N blocks")
     receiver.add_argument("--anchor", type=Path, help="counter file of this store")
     args = parser.parse_args()
+    try:
+        check_limits(getattr(args, "max_checks", None), getattr(args, "max_answers", None),
+                     stored=args.command != "budget")
+    except ValueError as error:
+        parser.error(str(error))
     try:
         if args.command == "provision":
             paths = provision_pair(args.folder, PROFILES[args.profile], args.max_checks,

@@ -141,7 +141,9 @@ whose block is a control block is not returned as a message.
 Bob holds the data key of a round from the moment he accepts the round; Alice holds it only
 after the matching confirmation. In mode `parity` Bob may therefore send under an odd name
 before Alice has the key. If the confirmation never reaches her, she cannot open that frame
-and the key is lost; the content stays secret and nothing wrong is delivered. An application
+and the key is lost: without the key Alice does not open the frame and delivers nothing
+from it. The bounds for an adversary that reads attempts in flight are stated for one
+sender of data per session; they are not claimed for data in both directions. An application
 that needs the frame to arrive sends it after it has seen the round used from the other side.
 
 Data keys exist only for names below `2^31`, the names of rounds. Round masks named
@@ -258,10 +260,14 @@ The Lean theorems are about a model, not about a device. They assume a shared se
 in place, uniform independent secret randomness for every round, and an adversary that reads
 at most two of the three routes of each round, naming those routes when the round is sent.
 On a route it does not read, the adversary of the model can delay or drop a frame, shift it
-or replace it as a whole; it cannot overwrite a part of a frame and keep the rest. If it
-could, Bob would accept the round exactly when the overwritten bits were already right, and
-his answer would give those bits of the round away. So a route on which someone can change
-a part of a frame counts as a route that is read. `TRANSITIONS.md` lists, step by step, which
+or replace it as a whole; it cannot overwrite a part of a frame and keep the rest. Partial
+overwrites of an unread share are outside the model: Bob's answer can then reveal
+information about the original share. In the small example of
+`AuthRound.partial_overwrite_reveals_bit` (a one-bit tag) a refusal shows that the
+overwritten bit differed, while an acceptance is possible in both cases; those figures do
+not carry over to 64-bit tags. So a route on which someone can change a part of a frame
+counts as a route that is read, and the site has to show how it rules out such edits and
+the transfer of unread shares between attempts. `TRANSITIONS.md` lists, step by step, which
 bytes belong to which transition of the model and which guarantee is a theorem, which is an
 engineering rule and which is open.
 

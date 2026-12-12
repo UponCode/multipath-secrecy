@@ -401,7 +401,7 @@ tests. Its relation to the model is by vectors and tests, not by proof.
   prints frames, tags, the rollover cut and the receipt. `scripts/check.sh` compares this output
   with the stored `pilot/vectors*.json` files and with the Python code (127 tests in
   `pilot/test_pilot.py`). This establishes agreement on the listed inputs.
-* Scenarios. `pilot/test_link.py` (57 tests) runs two processes over TCP, UDP and a spool directory
+* Scenarios. `pilot/test_link.py` (60 tests) runs two processes over TCP, UDP and a spool directory
   and replays loss, change and reordering of frames, late confirmations, restarts, limits,
   restored stores, key supply and rollover. This establishes that the programs behave as the
   rules say in those scenarios.

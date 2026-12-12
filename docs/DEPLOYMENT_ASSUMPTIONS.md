@@ -21,12 +21,13 @@ adversary's computational power is given to a buyer.
 | 9 | On a route that the adversary does not read it may delay, drop, shift or replace a frame as a whole, but not change it partially | Whether a party or a means exists on the route that can change individual bits or fields of a frame without reading the rest: a radio channel with symbol substitution, an intermediate device that rewrites fields. Such a route counts as read and enters the count of row 1 | A description of the medium and of the intermediate nodes of each route; for radio channels, an assessment of substitution at the physical layer |
 
 Row 9 is not a new assumption: in the game of the model an edit of a frame is a shift or a
-replacement of the whole frame (`Veil.VPlan`; see SOUNDNESS.md). If part of a frame can be
-overwritten with chosen values, the receiver accepts the attempt exactly when the overwritten
-bits coincided with the earlier ones, and its answer gives these bits of the key to the adversary;
-an example is `partial_overwrite_reveals_bit`. In a wired packet network, whoever changes a frame
-on the way reads it, so row 9 follows from row 1. For radio channels it must be established
-separately.
+replacement of the whole frame (`Veil.VPlan`; see SOUNDNESS.md). Partial overwrites of an
+unread share are outside the model: the receiver's answer can then reveal information about
+the original share. In the small example of `AuthRound.partial_overwrite_reveals_bit` (a
+one-bit tag) a refusal shows that the overwritten bit differed, while an acceptance is
+possible in both cases; those figures do not carry over to 64-bit tags. The condition does
+not hold automatically for any kind of network. For every route, wired or radio, the site
+documents how it rules out such edits and the transfer of unread shares between attempts.
 
 ## 2. The randomness budget
 

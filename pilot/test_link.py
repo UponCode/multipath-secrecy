@@ -1,5 +1,6 @@
 """Two processes, three routes: delivery, delays, restarts, incomplete rounds, tampering."""
 
+import base64
 import json
 import os
 import sqlite3
@@ -1701,6 +1702,69 @@ class LocalTests(unittest.TestCase):
             self.assertIn("(9r + q)/2^64", text)
             self.assertIn("(19r + 3q)/2^64", text)
             self.assertNotIn("9R + 2Q", text)
+
+    def test_reports_at_the_edges_of_the_limits(self):
+        # The logarithm marked "at most" is never below the exact one: for one check and
+        # three answers the bound is 2^-61 plus a positive term, so -61.0 would be too low.
+        for profile, exact in ((PILOT_3, -61), (PILOT_4, -61), (PILOT_5, -125)):
+            report = limits_report(profile, 1, 3, strict=True, status=False)
+            self.assertGreater(report["failure_log2_at_most"], exact)
+            self.assertLessEqual(report["failure_log2_at_most"], exact + 0.01)
+        million = limits_report(PILOT_3, 10 ** 6, 10 ** 6, strict=True, status=False)
+        self.assertEqual(million["failure_log2_at_most"], -41.48)
+        # Zero limits give a zero bound and no logarithm, not an error.
+        zero = limits_report(PILOT_3, 0, 0, strict=True, status=False)
+        self.assertEqual((zero["failure_at_most"], zero["failure_log2_at_most"]), ("0", None))
+        # The budget refuses negative limits, has no rate at zero capacity, and does not plan
+        # more starts than the round names of a session allow.
+        self.assertRaises(ValueError, budget, PILOT_3, 100, -1, 1)
+        self.assertNotIn("seconds_until_the_session_is_used_up", budget(PILOT_3, 100, 0, 1))
+        self.assertEqual(budget(PILOT_3, 100, 3 * 10 ** 9, 3 * 10 ** 9)
+                         ["rounds_per_session_at_most"], 2 ** 31 - 8)
+
+    def test_limits_a_store_cannot_hold_are_refused_before_any_folder_is_made(self):
+        self.assertRaises(ValueError, link.check_limits, 2 ** 63, 1, True)
+        link.check_limits(2 ** 63 - 1, 2 ** 63 - 1, True)
+        link.check_limits(2 ** 63, 1)   # the calculator has no store
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "stores"
+            for limits in (("9223372036854775808", "1"), ("1", "9223372036854775808"),
+                           ("-1", "1")):
+                done = subprocess.run([sys.executable, "-B", str(HERE / "link.py"), "provision",
+                                       str(target), "--max-checks", limits[0],
+                                       "--max-answers", limits[1], "--strict-count",
+                                       "--no-status"], stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, timeout=60)
+                self.assertEqual(done.returncode, 2, limits)
+                self.assertFalse(target.exists(), limits)
+
+    def test_batch_size_and_yield_of_a_reserve(self):
+        # One reserve of 12 confirmed rounds, none set aside for rollover: one request for
+        # 352 keys yields 352 matching 256-bit keys with one grant; requests for 32 keys
+        # yield 192 with six grants, because every grant takes a whole block.
+        for profile in (PILOT_3, PILOT_4, PILOT_5):
+            for batch, expected in ((352, (352, 1)), (32, (192, 6))):
+                with tempfile.TemporaryDirectory() as folder:
+                    alice, bob = link.provision_pair(folder, profile, 12, 12, strict=True,
+                                                     status=False, reserve_blocks=12)
+                    names, grants = set(), 0
+                    for _ in range(13):
+                        code, issued = hand_out_keys(alice, batch)
+                        if not issued["keys"]:
+                            self.assertEqual(code, 7)
+                            break
+                        self.assertEqual(code, 0)
+                        document = issued["for_the_other_side"]
+                        grants += len(document["grants"])
+                        code, taken = fetch_keys(bob, document["key_IDs"], document["grants"])
+                        self.assertEqual((code, taken["keys"]), (0, issued["keys"]))
+                        for item in taken["keys"]:
+                            self.assertEqual(len(base64.b64decode(item["key"])), 32)
+                            self.assertNotIn(item["key_ID"], names)
+                            names.add(item["key_ID"])
+                    else:
+                        self.fail("the reserve did not run out")
+                    self.assertEqual((len(names), grants), expected, (profile.name, batch))
 
     def test_budget_of_the_profile(self):
         report = budget(PILOT_3, 100, 10 ** 6, 10 ** 6)
