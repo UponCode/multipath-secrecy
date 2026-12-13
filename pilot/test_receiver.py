@@ -56,6 +56,17 @@ Every case is a list of envelopes, each with the number of the input it arrived 
   set under 10, round 10 split over the three segments and a child round; the accepted rounds
   in order grow with the limit, and where a limit changed a later segment, the smaller limit
   accepts nothing after it.
+* Eight root rounds in eight segments with seven points of adaptation (`EightTests`,
+  `proofs/Octet.lean`), at the limits 0, 3, 6 and none in both modes: after each segment the
+  Python receiver's report on the input so far joins a history, and the next segment is chosen
+  from the whole history. Rounds 8 to 15 are made by the Python sender, each after the
+  confirmation the Python receiver formed for the one before (`root_rounds`). Six plans: a
+  replay of 8 once a report lacks an acceptance, round 8 completed at the last segment between
+  the frames of 15, the order 15 down to 8, an early round 15 (a fixture for the time boundary),
+  an extra boundary with no new round and round 15 never sent, and a child round. The Python
+  receiver runs on every prefix; the Lean receiver, in one run, on every prefix of the replay
+  plan and on the whole input of the others. The accepted rounds in order grow with the limit,
+  and the continuation changes at each of the seven boundaries.
 
 Agreement is a test on these inputs, not a proof about the Python or JavaScript programs. The
 harness tests at the end check that `pilot/Receiver.lean` refuses a configuration of the wrong
@@ -1081,6 +1092,169 @@ class ThreeTests(unittest.TestCase):
                             self.assertEqual(accepted_rounds(self.lean[stage][small]),
                                              accepted_rounds(self.lean[2][small]), small)
         self.assertEqual(changes, [2, 2])
+
+
+def root_rounds():
+    """Rounds 8 to 15 made by the Python sender, each after the confirmation of the one before.
+
+    The sender, provisioned like the reference vectors, sends round n with value bytes at offset
+    10000 + 30000 (n - 8), so rounds 8, 9 and 10 are those of `honest`, `second` and
+    `third_root`. After each round the Python receiver gets all rounds so far in one run; the
+    confirmation it forms for the newest round is given to the sender before the next one.
+    Returns the frames and the confirmation frames by name."""
+    frames, acks, sent = {}, {}, []
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "alice.sqlite")
+        provision(path, "alice", SEED, "parity", PILOT_3, LABEL, status=False)
+        alice = Endpoint(path)
+        try:
+            for name in range(8, 16):
+                offset = 10000 + 30000 * (name - 8)
+                packet = alice.start(name, lambda count, at=offset: public_bytes(at, count))
+                frames[name] = [share(j, bytes(f)) for j, f in enumerate(packet.routes)]
+                sent += frames[name]
+                result, _ = run_python("rounds_%d" % name, sent, None, True, folder)
+                got = accepted_rounds(result)
+                if [n for n, _ in got] != list(range(8, name + 1)):
+                    raise AssertionError("round %d was not accepted" % name)
+                acks[name] = got[-1][1]
+                if not alice.confirm(bytes.fromhex(acks[name])):
+                    raise AssertionError("the confirmation of round %d was refused" % name)
+        finally:
+            alice.close()
+    if frames[8] != honest() or frames[9] != second():
+        raise AssertionError("the sender did not repeat rounds 8 and 9")
+    return frames, acks
+
+
+EIGHT_LIMITS = (0, 3, 6, None)
+# The plans of `EightTests`. The order of `pause` is 8, 9, 10, an extra boundary, 11 to 14.
+EIGHT_PLANS = ("switch", "delay", "reverse", "early", "pause", "child")
+
+
+class EightTests(unittest.TestCase):
+    """Eight root rounds, 8 to 15, in eight segments, at the limits 0, 3, 6 and none in both
+    counting modes. After each segment the Python receiver's root report on the input so far
+    joins a history, and the next segment is chosen from the whole history. The Lean receiver
+    runs once, on every prefix of `switch` and on the whole input of every plan; there the two
+    are compared on the windows, counter and mask names as above, and on the root reports. The
+    material is not compared. A complete round 15 staged at the seventh segment is a fixture for
+    the time boundary of the event, not a claim that the eighth sending is available before it
+    is made."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.frames, cls.acks = root_rounds()
+        cls.folder = tempfile.mkdtemp()
+        cases = {"%s_%d_%d" % (plan, strict, index): ([], limit, bool(strict), None)
+                 for plan in EIGHT_PLANS for strict in (1, 0)
+                 for index, limit in enumerate(EIGHT_LIMITS)}
+        history = {case: [] for case in cases}
+        cls.inputs, cls.python, cls.suffix = [], [], []
+        for stage in range(8):
+            suffix = {case: cls.segment(case[:-4], stage, history[case]) for case in cases}
+            for case, (inputs, limit, strict, _) in cases.items():
+                cases[case] = (inputs + suffix[case], limit, strict, None)
+            cls.suffix.append(suffix)
+            cls.inputs.append(dict(cases))
+            cls.python.append({case: run_python("%d_%s" % (stage, case), inputs, limit, strict,
+                                                cls.folder)[0]
+                               for case, (inputs, limit, strict, _) in cases.items()})
+            for case in cases:
+                history[case].append(root_report(cls.python[stage][case]))
+        cls.lean = run_lean({"%d_%s" % (stage, case): cls.inputs[stage][case]
+                             for stage in range(8) for case in cases
+                             if stage == 7 or case.startswith("switch")})
+
+    @classmethod
+    def segment(cls, plan, stage, history):
+        """The segment `stage` of a plan, chosen from the reports after the earlier ones."""
+        f = cls.frames
+        if plan == "reverse":
+            return f[15 - stage]
+        if plan == "pause":
+            if stage == 2:
+                return f[10][:2]
+            if stage == 3:
+                # The extra boundary: no new round; the rest of 10 only if 8 and 9 were accepted.
+                newest = [(n, d) for n, d, _ in history[-1]]
+                return f[10][2:] if newest == [(8, "accepted"), (9, "accepted")] else []
+            return f[(8, 9, None, None, 11, 12, 13, 14)[stage]]
+        if plan == "switch" and stage:
+            good = all((8 + l, "accepted") in [(n, d) for n, d, _ in report]
+                       for l, report in enumerate(history))
+            return f[8 + stage] if good else f[8] + f[8 + stage]
+        if plan == "delay" and stage in (0, 7):
+            return f[8][:1] if stage == 0 else f[15][:1] + f[8][1:] + f[15][1:]
+        if plan == "early" and stage == 6:
+            return f[15] + f[14]
+        if plan == "child" and stage == 1:
+            return sibling() + f[9]
+        return f[8 + stage]
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def names(self, stage, case):
+        return [n for n, _ in accepted_rounds(self.python[stage][case])]
+
+    def test_eight_segments_agree_and_meet_the_written_expectation(self):
+        self.assertEqual(len(self.lean), 8 * 8 + 5 * 8)
+        for key, lean in self.lean.items():
+            stage, case = int(key[0]), key[2:]
+            python = self.python[stage][case]
+            with self.subTest(stage=stage, case=case):
+                self.assertEqual(differences(summary(lean), summary(python)), [])
+                self.assertEqual(root_report(lean), root_report(python))
+                self.assertEqual(sum(w["used"] for w in python["windows"]),
+                                 len(self.inputs[stage][case][0]))
+        runs = [r for stage in self.python for r in stage.values()] + list(self.lean.values())
+        for result in runs:
+            for name, ack in accepted_rounds(result):
+                if 8 <= name < 16:
+                    self.assertEqual(ack, self.acks[name])
+        up = list(range(8, 16))
+        expected = {"switch": up, "delay": up[1:7] + [8, 15], "reverse": up[::-1],
+                    "early": up[:6] + [15, 14], "pause": up[:7], "child": [8, 16] + up[1:]}
+        for strict in (0, 1):
+            for plan, names in expected.items():
+                self.assertEqual(self.names(7, "%s_%d_3" % (plan, strict)), names, plan)
+            r = lambda stage, plan: [(n, d) for n, d, _ in
+                                     root_report(self.python[stage]["%s_%d_3" % (plan, strict)])]
+            for stage in range(8):
+                self.assertEqual(r(stage, "switch"), [(n, "accepted") for n in up[:stage + 1]])
+            self.assertEqual(r(0, "delay"), [])
+            self.assertEqual(r(2, "pause"), [(8, "accepted"), (9, "accepted")])
+            self.assertEqual(r(3, "pause")[-1], (10, "accepted"))
+            self.assertEqual(r(7, "early")[-1], (15, "no_mask"))
+            self.assertEqual(self.names(7, "switch_%d_1" % strict), up[:3])
+            self.assertEqual(self.names(7, "pause_%d_0" % strict), [])
+            # Round 15 is not in the order of `pause`: its set never appears.
+            final = root_report(self.lean["7_pause_%d_3" % strict])
+            self.assertNotIn(15, [n for n, _, _ in final])
+
+    def test_acceptances_grow_with_the_limit_at_all_seven_boundaries(self):
+        changes = {plan: [0] * 7 for plan in EIGHT_PLANS}
+        for plan in EIGHT_PLANS:
+            for strict in (0, 1):
+                for index in range(len(EIGHT_LIMITS) - 1):
+                    small = "%s_%d_%d" % (plan, strict, index)
+                    large = "%s_%d_%d" % (plan, strict, index + 1)
+                    pairs = [(runs[small], runs[large]) for runs in self.python]
+                    pairs.append((self.lean["7_" + small], self.lean["7_" + large]))
+                    for a, b in pairs:
+                        x, y = accepted_rounds(a), accepted_rounds(b)
+                        self.assertEqual(x, y[:len(x)], small)
+                    for stage in range(1, 8):
+                        if self.suffix[stage][small] != self.suffix[stage][large]:
+                            changes[plan][stage - 1] += 1
+                            # The tighter receiver accepts nothing from that segment on.
+                            self.assertEqual(self.names(stage - 1, small), self.names(7, small))
+        self.assertEqual(changes["switch"], [2] * 7)
+        self.assertEqual(changes["pause"], [0, 0, 2, 0, 0, 0, 0])
+        for plan in ("delay", "reverse", "early", "child"):
+            self.assertEqual(changes[plan], [0] * 7, plan)
 
 
 MARKER ="0123456789abcd"     # a recognisable fragment written into broken input values

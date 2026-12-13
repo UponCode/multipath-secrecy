@@ -695,9 +695,9 @@ bounds the own sendings of the game, not the receiver's checks, its counter, its
 it reads, and the receiver still runs every window. Windows after the decision on the attempt,
 several attempts, the check limit, confirmations, restarts and Alice's masks are not related, and
 no bound of the game is transferred to the device's executions; sections 3.13 and 3.14 carry
-bounds to two events of the reference receiver and to their union, and sections 3.15 to 3.19 to
+bounds to two events of the reference receiver and to their union, and sections 3.15 to 3.20 to
 an event of two root attempts, without and with a check limit, and with every root decision as
-feedback, and to an event of three root sendings.
+feedback, and to events of three and of eight root sendings.
 
 ### 3.13 A bound on acceptance under another name before the target decision
 
@@ -990,10 +990,11 @@ event of four conditions of section 3.15 with this feedback.
 Boundaries. Two sendings and one point of adaptation; `8 / 2^64` is for this event only. The
 report is a strong observer for authenticity, the accepted material with its derived masks
 included; it is not a model of what a device shows and gives no secrecy. Outside: three or more
-sendings and further points of adaptation (three sendings: section 3.19), a second value chosen
-after the report, adaptation within a segment, feedback from states, counters or child decisions, child names, secrecy,
-availability, delivery of confirmations to Alice, restarts and stored state, whole sessions. The
-bench runs eight first segments at the limits 0, 1, 3 and none in both modes (section 6).
+sendings and further points of adaptation (three: section 3.19; eight: section 3.20), a second
+value chosen after the report, adaptation within a segment, feedback from states, counters or
+child decisions, child names, secrecy, availability, delivery of confirmations to Alice, restarts
+and stored state, whole sessions. The bench runs eight first segments at the limits 0, 1, 3 and
+none in both modes (section 6).
 
 ### 3.18 The strict root report from the input and the root acceptances
 
@@ -1083,12 +1084,80 @@ last check. The bench's default counting is not changed.
 
 Boundaries. `many` holds for any finite number of points of adaptation; the bound `8 / 2^64` is
 proved here for three sendings under 8, 9 and 10 in this order, two points of adaptation and
-values fixed in advance, for this event only. Outside: four to eight sendings, another order of
-roots, a value chosen after a report, adaptation within a segment, feedback from states,
-counters or child decisions, child names, secrecy, availability, delivery of confirmations to
-Alice, restarts and stored state, whole sessions. The bound is a sum and is not shown to be
-tight. The bench runs six three-segment experiments at the limits 0, 1, 2, 3 and none in both
-modes (section 6).
+values fixed in advance, for this event only; up to eight sendings in any fixed order are in
+section 3.20, which contains this experiment. Outside: a value chosen after a report, adaptation
+within a segment, feedback from states, counters or child decisions, child names, secrecy,
+availability, delivery of confirmations to Alice, restarts and stored state, whole sessions. The
+bound is a sum and is not shown to be tight. The bench runs six three-segment experiments at the
+limits 0, 1, 2, 3 and none in both modes (section 6).
+
+### 3.20 Eight root sendings in any fixed order
+
+`proofs/Octet.lean` bounds one event of up to eight root sendings with seven points of adaptation.
+
+* Schedule. `Schedule`: a label, a counting mode, a starting counter, an order of names, Alice's
+  value for every name and a strategy, all fixed before the draw; one secret uniform hash key and
+  eight independent uniform root masks under 8 to 15. Stage `n` (zero based) releases the tag of
+  the name at position `n` if it is a root not seen before (`visible`), and appends any envelopes
+  the strategy chooses from the tags released through stage `n`, the input so far and every
+  earlier report, newest first; the first stage has no report and the eighth has seven (`advance`,
+  `path`). A report is `RootFeedback.report` at the run's limit on the whole input so far, from an
+  empty buffer: every root decision with the reason of a refusal, the accepted material and the
+  confirmation frame. A repeated name releases nothing, and no mask ever serves a second value; a
+  slot with a name outside 8 to 15 is an extra point of adaptation without a release (`idle`); a
+  root missing from the order is never released. The strategy knows the values.
+* Event. `wrong`: a root accepts anything on the input of the stages before its release, or has a
+  nonempty list of acceptances other than Alice's single result over the whole input (material and
+  confirmation frame compared); for a root missing from the order every acceptance counts.
+  `breachAt`: some root from 8 to 15 is wrong. `eight_event` states it stage by stage for the
+  order 8 to 15, without a simulator. An early acceptance counts even with the right value;
+  incomplete sets, refusals, a late correct completion and child names are not in the event.
+* Simulation and charges. Without a limit, `model` and `simulatedAt` compute the reports and the
+  input from the released tags alone. `no_lookahead`: changing a tag not yet released leaves the
+  simulated run up to its release unchanged, memory included. `chargeAt` charges a root for a
+  complete set before its release that passes, whatever its value, or, if there is none, for a
+  changed first set that passes on the whole simulated input; a rejected early set spends the
+  mask, so no root is charged for both. `single` and `coupled`: with no charge the real run
+  without a limit is the simulated one at every boundary; `account`: the event indicator is at
+  most the sum of the eight charges.
+* Limits. `as_follow` writes the run as `Boundaries.follow`; `at_limit` and `limit_safe` carry the
+  absence of a wrong root from no limit to any fixed limit, each run adapting to its own reports.
+  `all_prefixes`: at one draw, no event without a limit is equivalent to `SafeEverywhere`, that
+  is, at every fixed limit, every boundary and every prefix of the input there, each root has
+  accepted nothing or, only after its release, exactly Alice's result. The strategy is the same
+  function in every run and gets no limit as a parameter; a limit that changes within a run is not
+  covered.
+* Counting. `leave_one`: for each key the masks of all roots other than the charged one are
+  replaced by their tags, roots missing from the order included, whose tags serve the count only;
+  the charge is then bounded for every fixed value of the other tags (`cost`, through
+  `ThreeRoots.one_target`). No uniformity of the key after an observation is assumed, and no
+  independence of the charges. `all_roots`: `2^t · countBad ≤ 8 · total` for any exactly XOR-
+  universal family; `pilot3_schedule`, `pilot3_eight`: `8 / 2^64` for `IC-PILOT-3` at every fixed
+  limit, counting mode and starting counter; `sample_size`, `positive_total`, `pilot3_61`: the
+  number of all draws, that it is positive, and `2^61 · countBad ≤ total`, that is `2^-61`.
+* Consistency. `liftThree` embeds the plans of section 3.19 as the order 8, 9, 10; `three_paths`,
+  `three_event`, `three_count`: the same three inputs, the same event at every draw and the same
+  count, for any family of hashes.
+* Flights. `flights`: the strategy sees the views of the released flights and the report history
+  and chooses moves on any released sending; moves on a sending not yet released are dropped
+  (`dropped`). `segment`: each stage is the moves applied to the flights of `Attempt.flightOf`;
+  `pilot3_network`: the bound. The value shares, tag-splitting masks and read routes of every
+  flight are fixed in advance.
+* Examples: the reversed order (`reverse_accepts`); an early correct acceptance under 15
+  (`early_even_if_exact`); an acceptance under a root missing from the order (`absent_check`);
+  eight acceptances with the report history read at each stage, and the last choice changed by the
+  limit 6 (`feedback8`); the first sending completed at the last stage between the two frames of
+  the eighth (`late_eight`); an extra boundary between the sendings of 8 and 9 that stops the
+  second at the limit 0 (`pause_feedback`).
+
+Boundaries. The bound is for this event, with values and an order fixed before the draw and each
+root sent at most once. Outside: a value or an order chosen after a report, a limit changed within
+a run, child decisions and child names, secrecy, availability, delivery of confirmations to Alice,
+restarts and stored state, whole sessions. The report contains the accepted material with its
+derived child masks: a strong observer for root authenticity, and the reason why this argument
+does not carry over to child rounds as it stands. The bound is a sum and is not shown to be tight.
+The bench runs six eight-segment experiments at the limits 0, 3, 6 and none in both modes (section
+6).
 
 ## 4. Assumptions that are not theorems
 
@@ -1147,7 +1216,9 @@ hypothesis of a theorem.
   its output in the first root attempt and to their union (sections 3.13 and 3.14), and to one
   event of two root attempts with one hash key and one point of feedback, with any fixed check
   limit and with every root decision as feedback (sections 3.15 to 3.17), and to one event of
-  three root sendings with two points of feedback (section 3.19); not for whole executions, and
+  three root sendings with two points of feedback (section 3.19), and to one event of up to eight
+  root sendings in any fixed order with seven points of feedback (section 3.20); not for whole
+  executions, and
   the whole queue of the bench (eviction by age and number) is not proved.
 * Chains of the joint game have no profile-form theorem: there is no `pilot3_…` instance for
   chains, and the numbers are added over the links.
@@ -1279,6 +1350,18 @@ section 3.6.
   a future tag), a rejected set under 10, round 10 split over the three segments and a child
   round; the accepted rounds in order grow with the limit, and where a limit changed the second
   or the third segment, the smaller limit accepts nothing after it.
+  Six eight-segment experiments at the limits 0, 3, 6 and none in both modes (section 3.20):
+  rounds 8 to 15 are made by the Python sender, each after the confirmation the Python receiver
+  formed for the one before; after each segment the Python receiver's report on the input so far
+  joins a history, and the next segment is chosen from the whole history. The plans are a replay
+  of 8 once a report lacks an acceptance, round 8 completed at the last segment between the frames
+  of 15, the order 15 down to 8, an early round 15 (a fixture for the time boundary, not access to
+  a future tag), an extra boundary with no new round and round 15 never sent, and a child round.
+  The Python receiver runs on every prefix and the Lean receiver, in one run, on every prefix of
+  the replay plan and on the whole input of the others; where both ran they are compared as above
+  and on the root reports, every accepted root carries the confirmation its sender accepted, the
+  accepted rounds in order grow with the limit, and the replay continuation changes at each of the
+  seven boundaries.
   Further tests check that `pilot/Receiver.lean` refuses a configuration of the wrong size, a pair
   with other than two elements and an unreadable file with exit code 2, and prints no part
   of an input value.

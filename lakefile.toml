@@ -12,7 +12,7 @@ defaultTargets = [
   "LateAcc", "Routes", "Settle", "Known", "Joint", "Mark", "Ask", "Fresh", "FreshTwo", "FreshMade", "JointTwo", "JointChain",
   "Receiver", "Landing", "Attempt", "Stray", "Trace", "Foreign", "FirstSeen", "ForeignBound",
   "TargetBound", "RootPair", "PairLimit", "RootFeedback", "StrictReport", "Boundaries",
-  "TripleBound",
+  "TripleBound", "Octet",
   "Audit"
 ]
 
@@ -258,6 +258,9 @@ name = "Boundaries"
 
 [[lean_lib]]
 name = "TripleBound"
+
+[[lean_lib]]
+name = "Octet"
 
 [[lean_lib]]
 name = "Audit"

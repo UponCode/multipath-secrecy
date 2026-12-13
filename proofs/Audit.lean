@@ -79,6 +79,7 @@ import RootFeedback
 import StrictReport
 import Boundaries
 import TripleBound
+import Octet
 
 /-!
 # Axiom audit
@@ -108,7 +109,7 @@ def projectModules : List Name :=
     `LateAcc, `Routes, `Settle, `Known, `Joint, `Mark, `Ask, `Fresh, `FreshTwo, `FreshMade, `JointTwo, `JointChain,
     `Receiver, `Landing, `Attempt, `Stray, `Trace, `Foreign, `FirstSeen, `ForeignBound,
     `TargetBound, `RootPair, `PairLimit, `RootFeedback,
-    `StrictReport, `Boundaries, `TripleBound]
+    `StrictReport, `Boundaries, `TripleBound, `Octet]
 
 /-- The allowed axioms. The list is not extended. -/
 def allowedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]

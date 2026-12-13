@@ -316,9 +316,12 @@ of refusals, the accepted material and the confirmation frames, still for two se
 point of adaptation (section 3.17); at a finite limit in loose counting a refusal code can
 depend on a child decision, which the proof handles by comparing limits first. For three root
 sendings 8, 9 and 10 with two points of adaptation and values fixed in advance, a similar event
-of four conditions is at most `8 / 2^64` at any fixed limit (section 3.19). In strict counting
-the codes of the root decisions follow from the input, the limit and eight bits of root
-acceptances (section 3.18); this says nothing about which of them a device shows. That the bounds
+of four conditions is at most `8 / 2^64` at any fixed limit (section 3.19). For up to eight root
+sendings in an order fixed in advance, with seven points of adaptation and values fixed in
+advance, an acceptance under a root before its tag is released, or other than Alice's result, is
+at most `8 / 2^64` at any fixed limit (section 3.20). In strict counting the codes of the root
+decisions follow from the input, the limit and eight bits of root acceptances (section 3.18);
+this says nothing about which of them a device shows. That the bounds
 above hold for the device's executions in general needs a composition over whole executions,
 which is not proved.
 
