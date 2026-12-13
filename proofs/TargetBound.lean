@@ -226,6 +226,12 @@ theorem child_mask_detected (raw : RawB d w) (mat : Pilot.Material (8*d) (8*w) (
     differs raw (.accepted mat ack) = true :=
   (differs_accepted raw mat ack).mpr (fun e => h (congrArg Pilot.Material.first e))
 
+/-- A difference in the second child mask alone is detected. -/
+theorem second_mask_detected (raw : RawB d w) (mat : Pilot.Material (8*d) (8*w) (8*w) (8*w))
+    (ack : Bytes) (h : mat.second ≠ (Pilot.derive raw).second) :
+    differs raw (.accepted mat ack) = true :=
+  (differs_accepted raw mat ack).mpr (fun e => h (congrArg Pilot.Material.second e))
+
 /-- Windows without a completed decision under `wire` do not change `wrong`. -/
 theorem wrong_append (wire : Nat) (raw : RawB d w) (pre post : List (Receiver.Result d w))
     (h : ∀ q ∈ pre, ∀ dec, q.outcome ≠ .complete wire dec) :

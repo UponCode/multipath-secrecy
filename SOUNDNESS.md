@@ -760,8 +760,9 @@ the receiver's answers.
   not about a device's source of key bytes.
 * The event. `wrong wire raw rs` holds when the first completed decision under `wire` in the
   stream accepts material other than `Pilot.derive raw`, Alice's (`wrong_iff_first`). The whole
-  material is compared: the chunk, the confirmation string and both child masks
-  (`child_mask_detected`); the confirmation frame carried with the acceptance is not
+  material is compared (`differs_accepted`): the chunk, the confirmation string and both child
+  masks; a difference in one child mask alone is detected (`child_mask_detected`,
+  `second_mask_detected`). The confirmation frame carried with the acceptance is not compared
   (`ack_frame_ignored`). A rejection at that decision makes the event false, and so does a stream
   without one; decisions under other names before it are skipped, accepted or not. `breach` is the
   union of `wrong` and `foreignHit`.
@@ -784,9 +785,10 @@ the receiver's answers.
   (`1 / 2^64`), `pilot3_joint` (`8 / 2^64`), `pilot3_positive` (the denominator is positive).
 
 Boundaries. Any routes may be read for these two events of authenticity; secrecy under full
-reading does not follow. The bound `48 / 2^64` of section 3.13 is not added to these. The event
-`wrong` needs the secret uniform hash key: with a constant hash, other material passes
-(`target_wrong_only`). Outside: later windows, several attempts with one hash key, attempts with
+reading does not follow. The bound `48 / 2^64` of section 3.13 is not added to these. The bound
+for `wrong` assumes a secret uniform hash key; a constant hash can accept other material
+(`target_wrong_only`). The example rules out a bound for an arbitrary hash; it does not show that
+exactly uniform keys are needed for every family. Outside: later windows, several attempts with one hash key, attempts with
 child names, answers the strategy adapts to, separately delivered confirmations, restarts,
 durable storage of the counter, and a bound conditioned on delivery or acceptance. The bench does
 not print the full material, so `wrong` is not compared between Lean and Python; that a device
