@@ -49,8 +49,9 @@ Without a limit, and in strict counting in this example (`strict_same`), the cod
 depends on the child decision, and where it differs from the run without a limit, that receiver
 has reached its limit. `report_halts` compares two limits for one input, starting state, hash
 and counting mode: if the reports differ, the tighter receiver accepts nothing more. It compares
-no two hashes and does not show what caused a difference. These examples bound the reconstruction argument, not the theorem. They show no leak of an
-`IC-PILOT-3` key, and nothing about whether such codes are visible on the network.
+no two hashes and does not show what caused a difference. These examples bound the
+reconstruction argument, not the theorem. They show no leak of an `IC-PILOT-3` key, and nothing
+about whether such codes are visible on the network.
 
 Not claimed: more than two sendings or more than one point of adaptation; a second value chosen
 after the answer; adaptation within a segment; feedback from states, counters or child

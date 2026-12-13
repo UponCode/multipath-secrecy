@@ -42,6 +42,20 @@ Every case is a list of envelopes, each with the number of the input it arrived 
   refused child set before a set of 32: in loose counting with limit 3 the later refusal under
   10 is `limit` in one and `bad_tag` in the other. The inputs are synthetic; the bench does not
   compare the accepted material and does not test whether such codes reach the network.
+* Strict counting at the limits 0, 1, 2, 3, 8 and none (`StrictTests`,
+  `proofs/StrictReport.lean`): for both receivers, the names and codes of the root decisions and
+  the final counter are computed from the input, the limit and eight bits of root acceptances
+  alone, with the bench's own parser (`strict_codes`). This tests the projection on these
+  inputs, not that the bits are public.
+* Three root rounds in three segments (`ThreeTests`, `proofs/Boundaries.lean`,
+  `proofs/TripleBound.lean`), at the limits 0, 1, 2, 3 and none in both modes: the Lean
+  receiver's report on the first segment chooses the second, its report on the first two the
+  third. Round 10 is made by the Python sender after the confirmations of 8 and 9
+  (`third_root`). Compared on every prefix as above and on the root reports, with written
+  reports and accepted names, an early round 10 (a fixture for the time boundary), a rejected
+  set under 10, round 10 split over the three segments and a child round; the accepted rounds
+  in order grow with the limit, and where a limit changed a later segment, the smaller limit
+  accepts nothing after it.
 
 Agreement is a test on these inputs, not a proof about the Python or JavaScript programs. The
 harness tests at the end check that `pilot/Receiver.lean` refuses a configuration of the wrong
@@ -836,6 +850,237 @@ class FeedbackTests(unittest.TestCase):
                         self.assertEqual(accepted_rounds(self.first[small]),
                                          accepted_rounds(self.last[small]), small)
         self.assertEqual(changed, 14)
+
+
+STRICT_LIMITS = (0, 1, 2, 3, 8, None)
+# Inputs of `StrictReport.lean`, all in strict counting.
+STRICT_INPUTS = {
+    "incomplete": honest()[:1],
+    "early_nine": second() + honest(),
+    "repeat": honest() * 2,
+    "spent_nine": honest(9) * 2 + honest(),
+    "nine_around_eight": second()[:1] + honest() + second()[1:],
+    "with_child": honest() + sibling() + honest(32) + honest(10),
+    "without_child": honest() + honest(16) + honest(32) + honest(10),
+    "beyond_names": honest(2 ** 31) + honest() + second(),
+    "below_roots": honest(7) + honest() + second(),
+    "repeated_fifteen": honest(15) * 2 + second() + honest(),
+    "malformed_first": [(0, b"")] + honest() + second()[:1],
+    "all_roots": sum((honest(name) for name in range(15, 7, -1)), []),
+}
+
+
+def strict_codes(inputs, limit, bits):
+    """The root codes and the counter of strict counting computed from the input, the limit and
+    eight bits, one per root 8 to 15, "something was accepted there" (`StrictReport.publicCodes`).
+    The sets come from the bench's own envelope parser and assembly; no decision of a receiver
+    is used."""
+    sets = RoundSets(PILOT_3, Counter())
+    seen, checks, codes = set(), 0, []
+    for route, data in inputs:
+        opened = open_envelope(data, LABEL, route)
+        if opened is None or opened[0] not in (KIND_SHARE, KIND_HEADER):
+            continue
+        full = sets.offer(opened[0], route, opened[1])
+        if full is None:
+            continue
+        name = int.from_bytes(full.routes[0][:4], "big")
+        if name >= 2 ** 31:
+            continue
+        stopped = limit is not None and checks >= limit
+        if not stopped:
+            checks += 1
+        if 8 <= name < 16:
+            codes.append((name, "limit" if stopped else "no_mask" if name in seen
+                          else "accepted" if bits[name - 8] else "bad_tag"))
+            seen.add(name)
+    return codes, checks
+
+
+class StrictTests(unittest.TestCase):
+    """Strict counting at the limits 0, 1, 2, 3, 8 and none (`proofs/StrictReport.lean`): for
+    both receivers, the names and codes of the root decisions and the final counter follow from
+    the input, the limit and eight bits of root acceptances (`strict_codes`). Compared as above;
+    the material is not compared."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cases = {"%s_%d" % (name, index): (inputs, limit, True, None)
+                     for name, inputs in STRICT_INPUTS.items()
+                     for index, limit in enumerate(STRICT_LIMITS)}
+        cls.lean = run_lean(cls.cases)
+        cls.folder = tempfile.mkdtemp()
+        cls.python = {case: run_python(case, inputs, limit, strict, cls.folder)[0]
+                      for case, (inputs, limit, strict, _) in cls.cases.items()}
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def codes_of(self, name, limit):
+        case = "%s_%d" % (name, STRICT_LIMITS.index(limit))
+        return [(n, d) for n, d, _ in root_report(self.lean[case])]
+
+    def test_codes_and_counter_follow_from_the_input_and_eight_bits(self):
+        found = set()
+        for case, (inputs, limit, _, _) in self.cases.items():
+            with self.subTest(case=case):
+                self.assertEqual(differences(summary(self.lean[case]),
+                                             summary(self.python[case])), [])
+                for result in (self.lean[case], self.python[case]):
+                    actual = [(n, d) for n, d, _ in root_report(result)]
+                    bits = [any(n == root and d == "accepted" for n, d in actual)
+                            for root in range(8, 16)]
+                    self.assertEqual(strict_codes(inputs, limit, bits),
+                                     (actual, result["checks"]))
+                    found.update(d for _, d in actual)
+        self.assertEqual(found, {"accepted", "no_mask", "bad_tag", "limit"})
+
+    def test_written_codes(self):
+        r = self.codes_of
+        self.assertEqual(r("repeat", 1), [(8, "accepted"), (8, "limit")])
+        self.assertEqual(r("spent_nine", 2), [(9, "bad_tag"), (9, "no_mask"), (8, "limit")])
+        self.assertEqual(r("beyond_names", 1), [(8, "accepted"), (9, "limit")])
+        self.assertEqual(r("all_roots", 0), [(name, "limit") for name in range(15, 7, -1)])
+        # The child decision that changes a loose code (`FeedbackTests`) changes no strict one.
+        self.assertEqual(r("with_child", 3), r("without_child", 3))
+
+
+THREE_LIMITS = (0, 1, 2, 3, None)
+# First segments of the experiment of `Boundaries.lean` and `TripleBound.lean`. A complete
+# round 10 staged early is a fixture for the time boundary of the event, not a claim that the
+# third sending is available before it is made.
+THREE_STARTS = ("plain", "switch", "split", "early", "spent", "child")
+
+
+def third_root():
+    """Round 10 made by the Python sender after the confirmations of rounds 8 and 9.
+
+    The confirmations are those the Python receiver forms for rounds 8 and 9 in one run. The
+    sender, provisioned like the reference vectors, sends round 8 at offset 10000 and round 9 at
+    offset 40000 (both checked against `honest` and `second`), takes both confirmations and
+    sends round 10 with value bytes at offset 70000."""
+    with tempfile.TemporaryDirectory() as folder:
+        result, _ = run_python("reference", honest() + second(), None, True, folder)
+        acks = accepted_rounds(result)
+        if [name for name, _ in acks] != [8, 9]:
+            raise AssertionError("rounds 8 and 9 were not both accepted")
+        path = os.path.join(folder, "alice.sqlite")
+        provision(path, "alice", SEED, "parity", PILOT_3, LABEL, status=False)
+        alice = Endpoint(path)
+        try:
+            for (name, ack), offset, frames in zip(acks, (10000, 40000), (honest(), second())):
+                sent = alice.start(name, lambda count: public_bytes(offset, count))
+                if [share(j, bytes(f)) for j, f in enumerate(sent.routes)] != frames:
+                    raise AssertionError("the sender did not repeat round %d" % name)
+                if not alice.confirm(bytes.fromhex(ack)):
+                    raise AssertionError("the confirmation of round %d was refused" % name)
+            packet = alice.start(10, lambda count: public_bytes(70000, count))
+        finally:
+            alice.close()
+    return [share(j, bytes(f)) for j, f in enumerate(packet.routes)]
+
+
+class ThreeTests(unittest.TestCase):
+    """Three root rounds, 8, 9 and 10, in one input of three segments, at the limits 0, 1, 2, 3
+    and none in both counting modes. At each limit the Lean receiver's report on the first
+    segment chooses the second segment, and its report on the first two segments the third; both
+    receivers get each prefix and the whole input. Compared: the windows, counter and mask names
+    as above, and the root reports; the material is not compared."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.third = third_root()
+        firsts = {"plain": honest(), "switch": honest(32) + honest(),
+                  "split": cls.third[:1] + honest(), "early": honest(), "spent": honest(),
+                  "child": honest()}
+        cases = {}
+        for name in THREE_STARTS:
+            for strict in (True, False):
+                for index, limit in enumerate(THREE_LIMITS):
+                    cases["%s_%d_%d" % (name, strict, index)] = (firsts[name], limit, strict, None)
+        cls.inputs, cls.lean, cls.python, cls.suffix = [], [], [], []
+        cls.folder = tempfile.mkdtemp()
+        for stage in range(3):
+            cls.inputs.append(dict(cases))
+            cls.lean.append(run_lean(cases))
+            cls.python.append({case: run_python("%d_%s" % (stage, case), inputs, limit, strict,
+                                                cls.folder)[0]
+                               for case, (inputs, limit, strict, _) in cases.items()})
+            if stage == 2:
+                break
+            suffix = {}
+            for case, (inputs, limit, strict, _) in cases.items():
+                suffix[case] = cls.next_segment(case[:-4], stage, cls.lean[0][case],
+                                                cls.lean[stage][case])
+                cases[case] = (inputs + suffix[case], limit, strict, None)
+            cls.suffix.append(suffix)
+
+    @classmethod
+    def next_segment(cls, name, stage, first, current):
+        """The segment after `stage`, chosen from the first report and the current one."""
+        accepted = [n for n, d, _ in root_report(current) if d == "accepted"]
+        if stage == 0:
+            if name == "switch" and accepted != [8]:
+                return honest(11)
+            return {"early": cls.third + second(), "spent": honest(10) + second(),
+                    "child": sibling() + second(), "split": cls.third[1:2] + second()
+                    }.get(name, second())
+        if name == "switch" and (not root_report(first) or accepted != [8, 9]):
+            return honest(12)
+        return cls.third[2:] if name == "split" else cls.third
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def report_of(self, stage, name, strict, limit):
+        case = "%s_%d_%d" % (name, strict, THREE_LIMITS.index(limit))
+        return [(n, d) for n, d, _ in root_report(self.lean[stage][case])]
+
+    def test_three_segments_agree_and_meet_the_written_expectation(self):
+        for stage in range(3):
+            for case, (inputs, _, _, _) in self.inputs[stage].items():
+                with self.subTest(stage=stage, case=case):
+                    lean, python = self.lean[stage][case], self.python[stage][case]
+                    self.assertEqual(differences(summary(lean), summary(python)), [])
+                    self.assertEqual(root_report(lean), root_report(python))
+                    self.assertEqual(sum(w["used"] for w in python["windows"]), len(inputs))
+        expected = {"plain": [8, 9, 10], "switch": [8, 9, 10], "split": [8, 9, 10],
+                    "early": [8, 10, 9], "spent": [8, 9], "child": [8, 16, 9, 10]}
+        for strict in (0, 1):
+            for name, names in expected.items():
+                case = "%s_%d_%d" % (name, strict, THREE_LIMITS.index(None))
+                self.assertEqual([n for n, _ in accepted_rounds(self.lean[2][case])], names)
+            case = "plain_%d_%d" % (strict, THREE_LIMITS.index(2))
+            self.assertEqual([n for n, _ in accepted_rounds(self.lean[2][case])], [8, 9])
+            r = lambda stage, name: self.report_of(stage, name, strict, None)
+            self.assertEqual(r(0, "plain"), [(8, "accepted")])
+            self.assertEqual(r(1, "plain"), [(8, "accepted"), (9, "accepted")])
+            self.assertEqual(r(1, "early"), [(8, "accepted"), (10, "accepted"), (9, "accepted")])
+            self.assertEqual(r(1, "spent"), [(8, "accepted"), (10, "bad_tag"), (9, "accepted")])
+            self.assertEqual(r(2, "spent")[-1], (10, "no_mask"))
+            # Round 10 split over the three segments completes in the third.
+            self.assertEqual(r(1, "split"), [(8, "accepted"), (9, "accepted")])
+            self.assertEqual(r(2, "split"), [(8, "accepted"), (9, "accepted"), (10, "accepted")])
+
+    def test_acceptances_grow_with_the_limit_at_both_boundaries(self):
+        changes = [0, 0]
+        for name in THREE_STARTS:
+            for strict in (0, 1):
+                for index in range(len(THREE_LIMITS) - 1):
+                    small = "%s_%d_%d" % (name, strict, index)
+                    large = "%s_%d_%d" % (name, strict, index + 1)
+                    for runs in self.lean:
+                        x, y = accepted_rounds(runs[small]), accepted_rounds(runs[large])
+                        self.assertEqual(x, y[:len(x)], small)
+                    for stage, suffix in enumerate(self.suffix):
+                        if suffix[small] != suffix[large]:
+                            changes[stage] += 1
+                            # The tighter receiver accepts nothing after that segment.
+                            self.assertEqual(accepted_rounds(self.lean[stage][small]),
+                                             accepted_rounds(self.lean[2][small]), small)
+        self.assertEqual(changes, [2, 2])
 
 
 MARKER ="0123456789abcd"     # a recognisable fragment written into broken input values

@@ -695,9 +695,9 @@ bounds the own sendings of the game, not the receiver's checks, its counter, its
 it reads, and the receiver still runs every window. Windows after the decision on the attempt,
 several attempts, the check limit, confirmations, restarts and Alice's masks are not related, and
 no bound of the game is transferred to the device's executions; sections 3.13 and 3.14 carry
-bounds to two events of the reference receiver and to their union, and sections 3.15 to 3.17 to
+bounds to two events of the reference receiver and to their union, and sections 3.15 to 3.19 to
 an event of two root attempts, without and with a check limit, and with every root decision as
-feedback.
+feedback, and to an event of three root sendings.
 
 ### 3.13 A bound on acceptance under another name before the target decision
 
@@ -943,8 +943,8 @@ segment at the run's limit, with every refusal and its reason (`badTag`, `noMask
 every repeat, and every acceptance with the complete material and the confirmation frame formed.
 The report gives no access to the receiver's store: no states, counter or stored masks, no
 decisions under child names or names below 8, no timing. The accepted material in it does
-contain the derived child masks. Alice's two values stay fixed before the draw. `breach` is the event of four
-conditions of section 3.15 with this feedback.
+contain the derived child masks. Alice's two values stay fixed before the draw. `breach` is the
+event of four conditions of section 3.15 with this feedback.
 
 * Limits first. `all_orders` applies `PairLimit.adaptive` to the continuation chosen from the
   report; `cap_good` and `count_monotone` give that a breach at a tighter limit implies one at a
@@ -990,10 +990,105 @@ conditions of section 3.15 with this feedback.
 Boundaries. Two sendings and one point of adaptation; `8 / 2^64` is for this event only. The
 report is a strong observer for authenticity, the accepted material with its derived masks
 included; it is not a model of what a device shows and gives no secrecy. Outside: three or more
-sendings and further points of adaptation, a second value chosen after the report, adaptation
-within a segment, feedback from states, counters or child decisions, child names, secrecy,
+sendings and further points of adaptation (three sendings: section 3.19), a second value chosen
+after the report, adaptation within a segment, feedback from states, counters or child decisions, child names, secrecy,
 availability, delivery of confirmations to Alice, restarts and stored state, whole sessions. The
 bench runs eight first segments at the limits 0, 1, 3 and none in both modes (section 6).
+
+### 3.18 The strict root report from the input and the root acceptances
+
+`proofs/StrictReport.lean` concerns the reference receiver in strict counting, from an empty
+buffer with exactly the eight masks under 8 to 15, for any input, any hash, any mask values, any
+starting counter and any check limit, no limit included.
+
+* The cut. In strict counting every complete set under a name below `2^31` costs one check while
+  the limit is not reached, whatever its outcome, and a set under a name from `2^31` costs
+  nothing (`free_counter`). So the point where the limit is reached is computed from the
+  complete sets, the starting counter and the limit (`paid`, `denied`, `tally`). Before it the
+  receiver decides and spends masks as without a limit (`split_report`, `same_accepts`); from it
+  on, every root decision is `limit` and no mask is spent (`blocked`, `blocked_report`).
+* `from_bytes`: the ordered root report is `predictStrict` of the complete sets of the input, the
+  starting counter, the limit and the eight lists of acceptances under 8 to 15, and the counter
+  after the last decision is `tally` of the sets. No state, mask value, hash or decision under
+  another name is an argument. `same_report`: two hashes and two lists of masks with the same
+  input and the same root acceptances give the same report, on any run.
+* `refusal_codes`: the names and codes of the report (`status`, without the material) are
+  `publicCodes` of the sets, the starting counter, the limit and eight bits, "something was
+  accepted under this root". The full report also needs the accepted material with its
+  confirmation frames.
+* Loose counting. `loose_differs`: one input, the same masks, limit 3 and the two toy hashes of
+  section 3.17 give the same root acceptances and different codes, so the statement fails there;
+  `strict_equal` is that example in strict counting. Examples: a starting counter above the limit
+  (`starts_over`), a repeat before the limit (`repeat_before_stop`), a name from `2^31`
+  (`reserved_name`).
+
+Boundaries. The eight bits and the accepted material carry information of their own: nothing
+here says that they are public, secret or visible on the network, and timing is not modelled.
+The result is a reason to prefer strict counting where refusals should be predictable from known
+inputs and acceptances; its cost for availability is that a repeat without a mask can use the
+last check. The bench's default counting is not changed.
+
+### 3.19 Any number of points of adaptation, and three root sendings
+
+`proofs/Boundaries.lean` and `proofs/TripleBound.lean` give two results.
+
+* Limits at many boundaries. A strategy is a finite list of `Step`s; each sees its own memory,
+  the bytes sent so far and all decision rows of the receiver on them from the start, and
+  returns new memory and new bytes (`follow`). For two ordered limits, one counting mode, one
+  starting state and one strategy: `split_rows` and `split_bytes` give that on a common input
+  either the rows agree or the ordered acceptances at the tighter limit are a prefix of those at
+  the larger one for any two continuations, and `many` that for any finite list of steps, each
+  limit choosing its own continuations, all acceptances in order, under every name and with
+  material and confirmation frame, at the tighter limit are a prefix of those at the larger one;
+  `many_name` gives it under each name. The rows include the states: this compares runs and is
+  not a probability bound for a strategy that reads states.
+* Three sendings. `ThreeRoots.Plan`: Alice sends under 8, 9 and 10 the values `x`, `y`, `z`,
+  fixed before the draw with the label, mode, counter and the strategy's functions; one secret
+  uniform hash key and eight independent uniform root masks. The first segment is a function of
+  the tag of 8; the second of the tags of 8 and 9 and of the report on the first segment; the
+  third of the three tags, the first report and the report on the first two segments. The
+  reports are `RootFeedback.report` at the run's limit. `fault`: at 8, 9 or 10 a nonempty list
+  of acceptances other than Alice's single result under that name over the whole input
+  (material and confirmation frame compared); any acceptance at 9 on the first segment; any
+  acceptance at 10 on the first two; any acceptance at 11 to 15. An early acceptance counts even
+  with the right value; a part of a set of 10 before the third sending, a late correct
+  completion, refusals and acceptances under child names are not in the event.
+* Limits first. `direct` writes the plan as `follow` of two steps; `ordered_three`, `safe` and
+  `triple_mono` carry the absence of a fault from a larger limit to a tighter one at every draw.
+* Simulation without a limit. `modelOne`, `stageTwo`, `modelTwo`, `stageThree`: the reports and
+  the input computed from the public tags alone, the first report from the tag of 8, the second
+  from the tags of 8 and 9, assuming that a sent root accepted exactly when its first complete
+  set is Alice's value with the honest tag and no other root accepted. `clean`: with no charge
+  at 8, 9 and 10 and no acceptance at 11 to 15 on the simulated input, the actual reports and
+  input are the simulated ones and there is no fault; nothing is assumed of the simulation on a
+  run that already has a fault. `distinct_cases`: an early complete set at 9 or 10 and a later
+  first set exclude each other, since a rejected early set spends the mask.
+* Counting. `book`: at every draw the fault indicator is at most three charges plus the guesses
+  at 11 to 15. `left_tag`: for each key the masks of the other two sent roots are replaced by
+  their public tags, so each charge is bounded for every fixed value of the other two tags; no
+  uniformity of the key after an observation is assumed, and a future tag never enters an
+  earlier choice. `one_target`: a sent root costs one term, a blind guess of its mask when its
+  set came early, a forgery otherwise; `cost_three` and `five` give `3 / 2^t` and `5 / 2^t`.
+  `triple_free`, `triple_limit`, `pilot3_three`: `2^t · triples ≤ 8 · total` without a limit and
+  at every fixed limit, counting mode and starting counter; `8 / 2^64` for `IC-PILOT-3`.
+* Three flights. `flightsThree`: the second segment passes frames of the sendings under 8 or 9,
+  the third of those under 8, 9 or 10, so earlier unread honest frames can arrive late without
+  their bytes being known; `three_inputs` shows that the three segments are the moves applied to
+  the flights of `Attempt.flightOf`, and `pilot3_flights_three` gives the bound for every triple
+  of fixed value shares and tag-splitting masks.
+* Examples: three honest sendings with and without a limit (`honest_three`); the limit changes
+  both continuations (`both_boundaries`); an early acceptance at 10 (`early_ten`); a set of 10
+  split over the first and third segments (`partial_ten`); a rejected set of 10 spends its mask
+  (`rejected_ten`); a late frame of 8 in the third segment of three flights (`late_three`).
+
+Boundaries. `many` holds for any finite number of points of adaptation; the bound `8 / 2^64` is
+proved here for three sendings under 8, 9 and 10 in this order, two points of adaptation and
+values fixed in advance, for this event only. Outside: four to eight sendings, another order of
+roots, a value chosen after a report, adaptation within a segment, feedback from states,
+counters or child decisions, child names, secrecy, availability, delivery of confirmations to
+Alice, restarts and stored state, whole sessions. The bound is a sum and is not shown to be
+tight. The bench runs six three-segment experiments at the limits 0, 1, 2, 3 and none in both
+modes (section 6).
 
 ## 4. Assumptions that are not theorems
 
@@ -1051,9 +1146,9 @@ hypothesis of a theorem.
   target (sections 3.8, 3.9, 3.11 and 3.12), and probability bounds are carried to two events of
   its output in the first root attempt and to their union (sections 3.13 and 3.14), and to one
   event of two root attempts with one hash key and one point of feedback, with any fixed check
-  limit and with every root decision as feedback (sections 3.15 to 3.17); not for whole
-  executions, and the whole queue of the bench
-  (eviction by age and number) is not proved.
+  limit and with every root decision as feedback (sections 3.15 to 3.17), and to one event of
+  three root sendings with two points of feedback (section 3.19); not for whole executions, and
+  the whole queue of the bench (eviction by age and number) is not proved.
 * Chains of the joint game have no profile-form theorem: there is no `pilot3_…` instance for
   chains, and the numbers are added over the links.
 * For chains, the comparison world for supplied keys is an average over value tuples. There is no
@@ -1172,6 +1267,18 @@ section 3.6.
   limit 3 the later refusal under 10 is `limit` in one and a wrong tag in the other; in strict
   counting and without a limit the reports agree. The bench does not compare the accepted
   material.
+  Twelve inputs in strict counting at the limits 0, 1, 2, 3, 8 and none (section 3.18): for both
+  receivers, the names and codes of the root decisions and the final counter are computed from
+  the input, the limit and eight bits of root acceptances alone, with the bench's own envelope
+  parser and assembly; all four root codes occur. This tests the projection on these inputs.
+  Six three-segment experiments at the limits 0, 1, 2, 3 and none in both modes (section 3.19):
+  round 10 is made by the Python sender after the confirmations of 8 and 9; the Lean receiver's
+  report on the first segment chooses the second segment and its report on the first two the
+  third. Both receivers are compared on every prefix and on the root reports, with written
+  reports and accepted names, an early round 10 (a fixture for the time boundary, not access to
+  a future tag), a rejected set under 10, round 10 split over the three segments and a child
+  round; the accepted rounds in order grow with the limit, and where a limit changed the second
+  or the third segment, the smaller limit accepts nothing after it.
   Further tests check that `pilot/Receiver.lean` refuses a configuration of the wrong size, a pair
   with other than two elements and an unreadable file with exit code 2, and prints no part
   of an input value.
