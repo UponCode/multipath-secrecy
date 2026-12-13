@@ -890,9 +890,10 @@ two coincide by definition (`no_limit`, `no_limit_count`).
   (`stopped`). On one input, the acceptances under each name at `lo` are a prefix of those at
   `hi` (`truncates`).
 * Different continuations. `frozen`: on the sets of a first segment, either the decision rows
-  at both limits agree, or the receiver at `lo` is already frozen, and then the prefix relation
-  holds for any two continuations, even different ones; no equality of the states after the
-  boundary is needed. `sets_prefix` and `decisions_prefix`: appending inputs keeps every complete
+  at both limits agree, or, for any two continuations, even different ones, the acceptances
+  under each name at `lo` are a prefix of those at `hi`; the second case arises when `lo` is
+  reached within the first segment, after which the receiver at `lo` accepts nothing more. No
+  equality of the states after the boundary is needed. `sets_prefix` and `decisions_prefix`: appending inputs keeps every complete
   set and every completed decision with its state in place, and a set incomplete at the boundary
   may complete later. `adaptive`: a continuation chosen by one function of the decision rows of
   the first segment, evaluated at each limit, keeps the prefix relation under each name.
@@ -901,9 +902,10 @@ two coincide by definition (`no_limit`, `no_limit_count`).
   3.15, the answers at 8: `on_whole` and `subevent` give that a violation at `lo` implies a
   violation at `hi` at every draw, `count_le` and `count_chain` that the count of the event does
   not decrease as the limit grows, and `limit_bound` and `pilot3_limit` that
-  `2^t · limitedCount ≤ 8 · total`, through `RootPair.pair_bound`. For `IC-PILOT-3` the event has probability at most `8 / 2^64`
-  for every fixed limit, counting mode and starting counter. With the limit reached at the start,
-  a zero limit included, there is no violation and no acceptance (`no_checks_left`).
+  `2^t · limitedCount ≤ 8 · total`, through `RootPair.pair_bound`. For `IC-PILOT-3` the event
+  has probability at most `8 / 2^64` for every fixed limit, counting mode and starting counter.
+  With the limit reached at the start, a zero limit included, there is no violation
+  (`no_checks_left`), and no set is accepted at all (`stopped`, through `stream_trace`).
 * Late frames of the first sending. `mixed`: each move of the second segment names the sending
   under 8 or under 9, so an unread honest frame of 8 can be passed late without its bytes being
   known; the strategy still gets the two views and the answers at 8. `mixed_inputs` shows that
@@ -919,8 +921,9 @@ two coincide by definition (`no_limit`, `no_limit_count`).
 
 Boundaries. The comparison is for one strategy, one counting mode, one starting counter and one
 draw; counting modes, counters and strategies are not compared (`repeated_nine` shows the modes
-deciding differently at one limit). A small limit refuses everything, so the bound says nothing
-about availability. The limit is the reference receiver's check limit; other quotas of the bench
+deciding differently at one limit). A limit already reached at the start prevents every
+acceptance. A positive budget may still run out before delivery. The bound says nothing about
+availability. The limit is the reference receiver's check limit; other quotas of the bench
 are related to it by rules and tests only. Delivery of confirmations to Alice, secrecy under full
 reading, child names, feedback beyond the answers at 8 and whole sessions stay outside, as in
 section 3.15. The bench runs four of these experiments at the limits 1, 2 and none in both modes

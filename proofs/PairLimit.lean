@@ -14,8 +14,8 @@ strategy's functions, Alice's values and the draw are the same. `violation` is t
 
 `limit_bound`, `pilot3_limit`: for every limit, `2^t · limitedCount ≤ 8 · total`, so the event
 has probability at most `8 / 2^64` for `IC-PILOT-3`. With the limit already reached at the
-start, a zero limit included, no violation and no acceptance occur (`no_checks_left`); this says
-nothing about availability.
+start, a zero limit included, there is no violation (`no_checks_left`), and no set is accepted at
+all (`stopped`, through `stream_trace`).
 
 The proof compares two limits `lo` and `hi` with `Tighter lo hi` (whenever `lo` is not reached,
 `hi` is not reached either; no limit is the largest) in one counting mode:
@@ -23,9 +23,11 @@ The proof compares two limits `lo` and `hi` with `Tighter lo hi` (whenever `lo` 
   the same states; once it is reached, no later set is accepted, in loose mode too, where a name
   without a mask is still answered `noMask`. On one input, the acceptances under each name at
   `lo` are a prefix of those at `hi`.
-* `frozen`: on a first segment, either all decision rows agree, or the receiver at `lo` is
-  already frozen, and then the prefix relation holds for any two continuations, even different
-  ones. No equality of the two states after the boundary is needed.
+* `frozen`: on a first segment, either all decision rows agree, or, for any two continuations,
+  even different ones, the acceptances under each name at `lo` are a prefix of those at `hi`.
+  The second case arises when `lo` is reached within the first segment, after which the
+  receiver at `lo` accepts nothing more. No equality of the two states after the boundary is
+  needed.
 * `sets_prefix`, `decisions_prefix`: appending inputs keeps the complete sets and every
   completed decision with its state, in place; a set incomplete at the boundary may complete
   later.
@@ -45,7 +47,8 @@ the sending under 9, so an unread honest frame of 8 can be delivered late. `mixe
 to `Attempt.flightOf`, and `pilot3_mixed` gives the bound. The strategy still gets only the two
 views and the answers at 8.
 
-Not claimed: availability (a small limit refuses everything); delivery of confirmations to
+Not claimed: availability (a limit already reached at the start prevents every acceptance, and
+a positive budget may still run out before delivery); delivery of confirmations to
 Alice; secrecy under full reading; quotas of the bench other than the reference receiver's check
 limit; child names; feedback beyond the answers at 8; a whole session.
 -/
@@ -128,9 +131,10 @@ theorem truncates (s : State w) (xs : Tests d w m) (i : Nat) :
       exact emit_pre _ _ _ (ih _)
 
 include ord in
-/-- Either the first sets produce the same rows at both limits, or the receiver at the tighter
-limit is already frozen, and then the prefix relation holds for every pair of continuations,
-even different ones. -/
+/-- Either the first sets produce the same rows at both limits, or the acceptances under each
+name at the tighter limit are a prefix of those at the larger one for every pair of
+continuations, even different ones. The second case arises when the tighter limit is reached
+within the first sets. -/
 theorem frozen (s : State w) (xs : Tests d w m) :
     runDecide (m := m) H ⟨lo,strict⟩ s xs = runDecide (m := m) H ⟨hi,strict⟩ s xs ∨
     ∀ (ys zs : Tests d w m) (i : Nat),
@@ -246,7 +250,8 @@ def violation (ps : List (Pad w)) (u v : Pad w) : Bool :=
   mismatch 8 C.x (obs 8) || !(observe H C cap ps (C.first u) 9).isEmpty ||
     mismatch 9 C.y (obs 9) || (List.range 6).any (fun p => !(obs (10+p)).isEmpty)
 
-/-- With the limit reached at the start there is no violation (and no acceptance at all). -/
+/-- With the limit reached at the start there is no violation. That no set is accepted at all
+is `stopped`, through `stream_trace`. -/
 theorem no_checks_left (ps : List (Pad w)) (u v : Pad w)
     (h : atLimit (policy C cap) C.checks = true) : violation H C cap ps u v = false := by
   have e : ∀ xs i, observe H C cap ps xs i = [] := by

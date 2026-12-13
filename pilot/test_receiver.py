@@ -30,9 +30,10 @@ Every case is a list of envelopes, each with the number of the input it arrived 
 * The same experiments with check limits 1, 2 and none (`LimitTests`, `proofs/PairLimit.lean`):
   at each limit the answer at 8 of the Lean receiver with that limit chooses the continuation,
   so the whole inputs can differ between limits. Compared as above, with the accepted names
-  written for each mode and limit; the accepted rounds at a smaller limit are a prefix of those
-  at the next larger one, and where the continuation changed, the receiver at the smaller limit
-  accepts nothing after the first segment.
+  written for each mode and limit; the accepted rounds at a smaller limit, in the order of
+  acceptance, are a prefix of those at the next larger one (a check stronger than `adaptive`,
+  which compares each name separately), and where the continuation changed, the receiver at the
+  smaller limit accepts nothing after the first segment.
 
 Agreement is a test on these inputs, not a proof about the Python or JavaScript programs. The
 harness tests at the end check that `pilot/Receiver.lean` refuses a configuration of the wrong
