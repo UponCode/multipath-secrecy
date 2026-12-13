@@ -718,7 +718,8 @@ are drawn independently and uniformly, and the adversary has no other informatio
   the value shares and the tag-splitting masks; `count_all` and `total` count all outcomes.
 * Through the game. `hit_le_game`: the count of the event is at most the count of `Veil.veilSum`
   with the verdict `badH` for the shorter plan. `toeplitz_transfer`: with the Toeplitz round hash,
-  uniform keys and a plan that reads at most `m` routes of `m + 1`, `Ticket.toeplitz_bad` with
+  hash keys drawn uniformly from the list `Publish.pubKeys` (this list fixes the distribution of
+  that bound) and a plan that reads at most `m` routes of `m + 1`, `Ticket.toeplitz_bad` with
   `e = 1`, `r = 8` (seven own sendings and one step for `land`) and `q = 0` gives a fraction at
   most `48 / 2^t` for a tag of `t` bits.
 * Directly. `one_guess`: the mask at a place other than the target's equals a given function of the

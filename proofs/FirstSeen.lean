@@ -67,7 +67,8 @@ the first passing sending.
 * `short_frame` — `walk` of the shorter list keeps the target's cell and the pool's length, and the
   attempt stays in flight.
 * `short_delivered`, `short_node_delivered` — with the target decided after the windows `pre`: the
-  first accepted decision of `pre` is that of `walk`; if there is none, the decision on the target
+  wire name of the first accepted decision in `pre` agrees with the name obtained from `walk`; if
+  there is none, the decision on the target
   is the answer of `land` with Alice's mask and the masks agree after `land`, from the pool after
   `walk`. The node selects the forgery-stop branch exactly when there is an accepted decision in
   the prefix `pre`. Otherwise its count is the count of the closed tail after `walk`. The two
