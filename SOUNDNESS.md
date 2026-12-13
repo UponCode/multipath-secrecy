@@ -941,8 +941,9 @@ segment of an `Experiment` is a function of the honest tags of 8 and 9 and of th
 ordered list of (name, decision) for every complete set under a root name 8 to 15 on the first
 segment at the run's limit, with every refusal and its reason (`badTag`, `noMask`, `limit`),
 every repeat, and every acceptance with the complete material and the confirmation frame formed.
-Not in the report: states, the counter, stored masks, decisions under child names or names below
-8, timing. Alice's two values stay fixed before the draw. `breach` is the event of four
+The report gives no access to the receiver's store: no states, counter or stored masks, no
+decisions under child names or names below 8, no timing. The accepted material in it does
+contain the derived child masks. Alice's two values stay fixed before the draw. `breach` is the event of four
 conditions of section 3.15 with this feedback.
 
 * Limits first. `all_orders` applies `PairLimit.adaptive` to the continuation chosen from the
@@ -972,9 +973,13 @@ conditions of section 3.15 with this feedback.
   depend on a child decision that the report does not contain. `charge_child` and `indirect`: one
   input, the same honest tags and root masks, two toy hashes; at limit 3 the code at 9 is `limit`
   after an accepted child set and a wrong tag after a rejected one. Without a limit the codes
-  agree, and with strict counting they agree in this example (`strict_same`). `after_stop`: at
-  limit 4 such a code differs from the run without a limit only for the receiver that has
-  reached its limit, as `report_halts` states in general. This is why the proof compares the
+  agree, and with strict counting they agree in this example (`strict_same`). `after_stop`, by
+  separate computations for the two toy hashes: at limit 4 the code at 10 depends on the child
+  decision, and where it differs from the run without a limit, that receiver has reached its
+  limit. `report_halts` is a different statement: for one input, starting state, hash and
+  counting mode, if the reports at two limits differ, the receiver at the tighter limit accepts
+  nothing more. It compares no two hashes and does not show what caused a difference. This is
+  why the proof compares the
   limits before it reconstructs. It is a boundary of the reconstruction, not a leak of an
   `IC-PILOT-3` key, and nothing here says which codes reach the network or what an interface
   should report.

@@ -11,10 +11,10 @@ between them. The second segment is a function of the honest tags of 8 and 9 and
 receiver's `report` on the first segment: the ordered list of (name, decision) for every
 completed set under a root name 8 to 15. It holds every refusal with its reason (`badTag`,
 `noMask`, `limit`), every repeat, and every acceptance with the complete accepted material and
-the formed confirmation frame. It holds no state, no counter, no stored mask, no decision under a
-child name or under a name below 8, no timing. The accepted material itself contains derived
-masks: this strong observer is used for authenticity only and says nothing about what an
-interface may expose.
+the formed confirmation frame. It gives no access to the receiver's store: no state, no counter,
+no stored mask, no decision under a child name or under a name below 8, no timing. The accepted
+material itself contains the derived child masks: this strong observer is used for authenticity
+only and says nothing about what an interface may expose.
 
 `breach` is the event of `RootPair.failure` and `PairLimit.violation` with this feedback.
 `pilot3_feedback`: for every fixed limit, no limit included, either counting mode and any
@@ -45,9 +45,11 @@ At a finite limit in loose counting the refusal codes are not a function of publ
 `charge_child`, `indirect`: one input, the same honest tags and root masks, two toy hashes; at
 limit 3 the code at 9 is `limit` after an accepted child set and `badTag` after a rejected one.
 Without a limit, and in strict counting in this example (`strict_same`), the codes agree.
-`after_stop`: at limit 4 a code that depends on the child decision differs from the run without a
-limit only for the receiver that has reached its limit; `report_halts` is the general statement.
-These examples bound the reconstruction argument, not the theorem. They show no leak of an
+`after_stop`, by separate computations for the two toy hashes: at limit 4 the code at 10
+depends on the child decision, and where it differs from the run without a limit, that receiver
+has reached its limit. `report_halts` compares two limits for one input, starting state, hash
+and counting mode: if the reports differ, the tighter receiver accepts nothing more. It compares
+no two hashes and does not show what caused a difference. These examples bound the reconstruction argument, not the theorem. They show no leak of an
 `IC-PILOT-3` key, and nothing about whether such codes are visible on the network.
 
 Not claimed: more than two sendings or more than one point of adaptation; a second value chosen
@@ -327,9 +329,9 @@ theorem halted_stream (s : State w) (label : Bytes) (xs ys : Inputs) (i : Nat)
   exact halted (m := m) H strict ord s _ zs i ne
 
 include ord in
-/-- If the reports of a segment differ between the two limits, the tighter receiver accepts
-nothing more under any name, whatever input follows: a refusal code that differs from the run at
-the larger limit comes only from a receiver that has stopped accepting. -/
+/-- For one input, starting state, hash and counting mode: if the reports of a segment differ
+between the two limits, the tighter receiver accepts nothing more under any name, whatever input
+follows. Two hashes are not compared, and the cause of the difference is not shown. -/
 theorem report_halts (s : State w) (label : Bytes) (xs ys : Inputs) (i : Nat)
     (ne : report (decisions (stream m H ⟨lo,strict⟩ label s xs)) ≠
       report (decisions (stream m H ⟨hi,strict⟩ label s xs))) :
