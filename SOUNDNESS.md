@@ -694,8 +694,8 @@ attempt (the list can be empty; `all_seven` shows that seven is reached): it
 bounds the own sendings of the game, not the receiver's checks, its counter, its work or the inputs
 it reads, and the receiver still runs every window. Windows after the decision on the attempt,
 several attempts, the check limit, confirmations, restarts and Alice's masks are not related, and
-no bound of the game is transferred to the device's executions; section 3.13 carries one bound
-to one event of the reference receiver.
+no bound of the game is transferred to the device's executions; sections 3.13 and 3.14 carry
+bounds to two events of the reference receiver and to their union.
 
 ### 3.13 A bound on acceptance under another name before the target decision
 
@@ -738,7 +738,59 @@ limit, confirmations, restarts and secrecy. The bound is over the whole experime
 conditioned on non-delivery or any other event the adversary chooses is not proved. That a device
 draws its masks independently and uniformly and keeps them from the adversary is an assumption;
 the Python and JavaScript receivers are related to the Lean reference by tests only. Reading all
-routes is allowed for this event only; it is not claimed safe for anything else.
+routes is allowed for this event only; it is not claimed safe for anything else. Section 3.14
+extends the bound `7 / 2^64` to any fixed check limit.
+
+### 3.14 Other material under the target's name, and the union of the two events
+
+`proofs/TargetBound.lean` bounds a second event of the reference receiver and the union with the
+event of section 3.13. The setting is that of section 3.13 with two changes: the check limit, the
+counting mode and the starting counter are any, fixed before the draw; and the round hash key is
+drawn uniformly from its list, independently of the eight masks, and kept from the adversary.
+The draw is the same for both events: hash keys, eight masks, value shares, tag-splitting masks.
+The strategy chooses its whole list of moves from the view of this attempt; it does not adapt to
+the receiver's answers.
+
+* The round hash key. `byteKeys n` lists every byte string of length `n` once (`byte_support`,
+  `byte_nodup`). `key_projection`: the loader `keyBits` takes the leading bits in the order of
+  `Toeplitz.blist`, and over uniform byte keys every bit list of the used length is taken equally
+  often; for the 1,064-byte key of `IC-PILOT-3`, 8,511 of 8,512 bits are used and each 8,511-bit
+  list comes from exactly two keys (`pilot3_two`). `pilot3_xu`: the reference hash `pilot3Hash` is
+  exact XOR-universal over a uniform 1,064-byte key. This is about a uniform draw of byte strings,
+  not about a device's source of key bytes.
+* The event. `wrong wire raw rs` holds when the first completed decision under `wire` in the
+  stream accepts material other than `Pilot.derive raw`, Alice's (`wrong_iff_first`). The whole
+  material is compared: the chunk, the confirmation string and both child masks
+  (`child_mask_detected`); the confirmation frame carried with the acceptance is not
+  (`ack_frame_ignored`). A rejection at that decision makes the event false, and so does a stream
+  without one; decisions under other names before it are skipped, accepted or not. `breach` is the
+  union of `wrong` and `foreignHit`.
+* The reduction. `proposal`: with the value shares and the tag-splitting masks fixed, the value
+  and the tag that reach the receiver under the target's name are a function of the honest tag
+  alone, with no input for the hash key or the mask. `changed_bound` applies
+  `AuthRound.forgery_bound` to a one-route attack that sees the honest tag and replaces the value
+  and the tag with `proposal`; the device's routes are simulated inside `proposal`, and
+  `forgery_bound` holds for every value and every attack, so an attack built from Alice's value is
+  allowed. `roots_step`, `roots_run`: a decision under another name keeps the target's mask, since
+  an admitted parent has a number at least 8 and its children at least 16, also after an accepted
+  foreign set. `wrong_implies`: `wrong` on the receiver's stream implies an accepted change, with no
+  hypothesis on earlier acceptances or on the limit.
+* The bounds. `target_bound`: for an exact XOR-universal hash, `2^t · countEvent wrong ≤ total`.
+  `limit_seven`: `2^t · hitMass ≤ 7 · total` for any fixed limit, counting mode and starting
+  counter, since an acceptance of the limited receiver in a prefix implies one of the receiver
+  without the limit (`capped`, `prefix_run`; one way only). `joint_bound`: the indicator of the
+  union is at most the sum of the two at every outcome, so `2^t · countEvent breach ≤ 8 · total`;
+  no independence or disjointness is assumed (`both_events`). For `IC-PILOT-3`: `pilot3_target`
+  (`1 / 2^64`), `pilot3_joint` (`8 / 2^64`), `pilot3_positive` (the denominator is positive).
+
+Boundaries. Any routes may be read for these two events of authenticity; secrecy under full
+reading does not follow. The bound `48 / 2^64` of section 3.13 is not added to these. The event
+`wrong` needs the secret uniform hash key: with a constant hash, other material passes
+(`target_wrong_only`). Outside: later windows, several attempts with one hash key, attempts with
+child names, answers the strategy adapts to, separately delivered confirmations, restarts,
+durable storage of the counter, and a bound conditioned on delivery or acceptance. The bench does
+not print the full material, so `wrong` is not compared between Lean and Python; that a device
+draws its masks and hash key independently and uniformly and keeps them secret is an assumption.
 
 ## 4. Assumptions that are not theorems
 
@@ -793,8 +845,9 @@ hypothesis of a theorem.
   receiver (section 3.6) is a program about which theorems are stated; its relation to the
   game is proved for the local computation of `land` (section 3.7) and for the first attempts
   of a session, with any number of own windows of the adversary before the first decision on the
-  target (sections 3.8, 3.9, 3.11 and 3.12), and one probability bound is carried to one event of
-  its output (section 3.13); not for whole executions, and the whole queue of the bench
+  target (sections 3.8, 3.9, 3.11 and 3.12), and probability bounds are carried to two events of
+  its output in the first root attempt and to their union (sections 3.13 and 3.14); not for whole
+  executions, and the whole queue of the bench
   (eviction by age and number) is not proved.
 * Chains of the joint game have no profile-form theorem: there is no `pilot3_…` instance for
   chains, and the numbers are added over the links.

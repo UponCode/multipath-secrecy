@@ -46,6 +46,7 @@ namespace `Retry.<Module>`.
 | `Foreign.foreign_delivered`, `Foreign.foreign_missed`, `Foreign.budget_exists`, `Foreign.foreignPlan_incomplete` | Any finite number of windows of the adversary's own sets before the first decision on the first root attempt of a session, against one plan of the game, no check limit. The plan computes the foreign sets from what the adversary sent and puts the game's own sending at the place of each set whose name has one; its budget is one number fixed before any view for the strategy, which exists because the views of a profile are finitely many, but has no useful size. If the receiver accepts a foreign set, the game's count at the node is that of a stop with the forgery flag set, before `land` or `quiet`. Otherwise Bob's masks agree after the own sendings, the target decision agrees with `land` and the masks agree after it; when the target is not delivered the plan reaches `quiet`. A shorter plan is in the next row; windows after the target, several attempts, the limit and the probability transfer are not covered. | functional correspondence, no bound |
 | `FirstSeen.short_eval`, `FirstSeen.plan_eq`, `FirstSeen.session_eval`, `FirstSeen.short_delivered`, `FirstSeen.short_missed`, `FirstSeen.short_incomplete` | The same windows against a shorter plan: only the first own sending at each of the seven other root places is kept, so the plan has a `start`, at most seven own sendings and one step for `land`, whatever the strategy. After a rejected own sending a repeat at that place changes neither the game's ledger nor its pool, so the shorter plan reaches the same first passing sending, ledger and pool as the full one; with closed continuations the two plans have the same count from the start. The receiver's first accepted foreign set has the name of the place of that sending (the full sending, ledger and pool are compared between the two game walks); if there is none, the target decision agrees with `land` and the masks agree after it, and without delivery the masks agree with the receiver's final state. Seven is the maximum length of the plan's list in this model of the first root attempt (the list can be empty); it does not bound the receiver's checks, work or inputs. A continuation that reads the budget left can tell the plans apart, and the first appearance, not the last, must be kept. No probability is transferred. | functional correspondence, no bound |
 | `ForeignBound.pilot3_foreign`, `ForeignBound.seven_bound`, `ForeignBound.toeplitz_transfer`, `ForeignBound.hit_iff` | One event of the reference receiver, defined on its output: in the first root attempt of a session, the receiver accepts a set under a name other than the target's before its first decision on the target, rejected or accepted (or anywhere in the stream if there is none). With eight shared masks drawn independently and uniformly, no check limit and a strategy fixed in advance that chooses its moves from what it reads of this attempt, the fraction of outcomes with this event is at most `7 / 2^64` for `IC-PILOT-3`, for any fixed hash key and any routes read; through the game and its Toeplitz bound, with uniform hash keys and one unread route, the same event is at most `48 / 2^64`. These are two bounds for one event, not to be added. An acceptance under the target's name, a target rejected and then another name accepted, later windows, several attempts and secrecy are outside the event. | `7 / 2^64` (direct), `48 / 2^64` (through the game) |
+| `TargetBound.pilot3_joint`, `TargetBound.pilot3_target`, `TargetBound.limit_seven`, `TargetBound.pilot3_xu` | A second event of the reference receiver in the same first root attempt: its first completed decision under the target's name, rejected or accepted, is an acceptance of material other than Alice's (the chunk, the confirmation string or a child mask differs; the confirmation frame is not compared). With the round hash key and the eight shared masks drawn independently and uniformly and kept from the adversary, any check limit, counting mode and starting counter fixed in advance, and a strategy fixed in advance that chooses its moves from what it reads of this attempt, without adapting to the receiver's answers, this event has probability at most `1 / 2^64` for `IC-PILOT-3`; the bound `7 / 2^64` of the previous row holds for any such limit; and the union of the two events, which may overlap, is at most `8 / 2^64`. Any routes may be read for these two events; secrecy under full reading does not follow. The reference hash is exact XOR-universal over a uniform 1,064-byte key, of which 8,511 bits are used; whether a device's key source is uniform is not proved. Later windows, several attempts with one hash key, separate confirmations, restarts and stored state are outside. | `1 / 2^64` (target), `8 / 2^64` (either event) |
 
 `γ` is the coefficient of the added term `γ/2^(w+1)` for a receipt named before its issue; it
 satisfies `2·a·2^(w+1) ≤ γ·2^κ`, where `a` bounds the number of guesses and the receipt mask has
@@ -98,10 +99,12 @@ for `land` reaches the same first passing sending, ledger and pool. That a whole
 execution of the devices
 is one run of a plan of the game (several other windows, confirmations, restarts, the
 check limit), so that the game's bounds hold for the device's executions directly, is not
-proved. One bound is carried to the reference receiver for one event: in the first root attempt,
-an acceptance under another name before the first target decision has probability at most
-`7 / 2^64` for `IC-PILOT-3` under the assumptions above; it says nothing about an acceptance under
-the target's name, later windows or secrecy. The receiver's agreement with the Python receiver is
+proved. Two events of the reference receiver are bounded for the first root attempt of
+`IC-PILOT-3`, with any check limit fixed in advance and a strategy that does not adapt to the
+receiver's answers: an acceptance under another name before the first target decision (at most
+`7 / 2^64`), material other than Alice's accepted at that decision (at most `1 / 2^64`, with a
+secret uniform hash key), and either of them (at most `8 / 2^64`); nothing follows for later
+windows, several attempts with one hash key, or secrecy. The receiver's agreement with the Python receiver is
 tested, not proved. No chain theorem has a ready form for a profile; the numbers are
 added per session. For chains, the comparison world for supplied keys is an average, not an
 explicit game, and whether an explicit game exists for the comparison with values without
@@ -113,7 +116,7 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 
 | Path | Content |
 | --- | --- |
-| `proofs/` | The Lean development: 73 modules and `Audit.lean`. Each module header states what is proved, the model or assumptions, and what is not here. |
+| `proofs/` | The Lean development: 74 modules and `Audit.lean`. Each module header states what is proved, the model or assumptions, and what is not here. |
 | `proofs/Audit.lean` | Axiom audit over all project declarations. |
 | `proofs/Attempt.lean` | The first attempts of a session against a plan of the game: the place and the name kept apart, the branch on a full set of frames computed from what the adversary reads, Bob's masks on both sides for the first attempts. |
 | `proofs/Stray.lean` | One window of the adversary's own frames before the first decision on the target attempt: the name of the first window from what the adversary reads, the game's own sending at the window's place or no step, Bob's masks on both sides, the stop of the game when the receiver accepts. |
@@ -121,6 +124,7 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 | `proofs/Foreign.lean` | The adversary's own windows before the first decision on the target against one plan of the game: the foreign sets from what the adversary sent, a budget fixed before the view, the game's own sendings, the stop at an accepted set, Bob's masks on both sides. |
 | `proofs/FirstSeen.lean` | The shorter plan for the same windows: the first own sending at each of the seven other root places, the same first passing sending, ledger and pool as the full plan, the same count from the start with closed continuations, the receiver's first accepted set and Bob's masks. |
 | `proofs/ForeignBound.lean` | A bound on one event of the reference receiver: an acceptance under another name before the first target decision, through the game (`48 / 2^64`) and directly from the independent masks of the other root places (`7 / 2^64`), with examples of the event's boundary. |
+| `proofs/TargetBound.lean` | Material other than Alice's accepted at the first target decision (`1 / 2^64`) and the union with the event of `ForeignBound` (`8 / 2^64`) for any check limit; the reference hash is exact XOR-universal over uniform 1,064-byte keys; examples of the events' boundaries. |
 | `proofs/Landing.lean` | The receiver and the local computation of the step `land`: the adversary at the level of envelopes, the edits chosen from what it reads, the stream of windows the bench runs. |
 | `proofs/Receiver.lean` | The executable reference receiver and the proofs of what it computes, from envelope bytes to Bob's decision. |
 | `pilot/SPEC.md` | Byte-level device specification of `IC-PILOT-3` and of the profiles `IC-PILOT-4` (two routes) and `IC-PILOT-5` (128-bit tags). |
@@ -161,7 +165,7 @@ the header of `pilot/Receiver.lean`).
 
 The check counts only with exit code 0. Exit code 2 means that `nanoda_bin` was not found: the
 independent re-check was skipped and the check is incomplete. In the last complete run the axiom
-audit covered 11 540 declarations, nanoda re-checked 4 062 of 4 062 public theorems, and the bench
+audit covered 11 642 declarations, nanoda re-checked 4 114 of 4 114 public theorems, and the bench
 passed 127 endpoint and vector tests, 60 two-process tests and 11 reference-receiver tests.
 
 ## Status
