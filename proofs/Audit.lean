@@ -73,6 +73,7 @@ import Foreign
 import FirstSeen
 import ForeignBound
 import TargetBound
+import RootPair
 
 /-!
 # Axiom audit
@@ -101,7 +102,7 @@ def projectModules : List Name :=
     `Rollover, `ChainBad, `Adaptive, `Compose, `Spare, `Handout, `Recall, `Late,
     `LateAcc, `Routes, `Settle, `Known, `Joint, `Mark, `Ask, `Fresh, `FreshTwo, `FreshMade, `JointTwo, `JointChain,
     `Receiver, `Landing, `Attempt, `Stray, `Trace, `Foreign, `FirstSeen, `ForeignBound,
-    `TargetBound]
+    `TargetBound, `RootPair]
 
 /-- The allowed axioms. The list is not extended. -/
 def allowedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]

@@ -21,6 +21,12 @@ Every case is a list of envelopes, each with the number of the input it arrived 
   its confirmation frames and the names of the masks it holds at the end.
 * Each case also has a written expectation of the outcome, name and decision of each window;
   some cases add the counter and the partial names, or the confirmation frame.
+* Two root rounds in one input of two segments (`PairTests`, the experiment of
+  `proofs/RootPair.lean`): both receivers get the first segment, the Lean receiver's answer at
+  name 8 chooses the continuation, and both get the whole concatenated input in one run. Both
+  runs are compared as above and against a written expectation. Round 9 is made by the Python
+  sender after the confirmation of round 8 (`second_root`). One case checks that a wrong tag
+  under 9 spends mask 9: the correct round 9, accepted on a fresh receiver, then finds no mask.
 
 Agreement is a test on these inputs, not a proof about the Python or JavaScript programs. The
 harness tests at the end check that `pilot/Receiver.lean` refuses a configuration of the wrong
@@ -122,6 +128,33 @@ SIBLING_ACK = SENDER["left_ack"]
 
 def sibling():
     return [share(j, frame) for j, frame in enumerate(SIBLING)]
+
+
+def second_root():
+    """Round 9 made by the Python sender after the confirmation of round 8.
+
+    The sender is provisioned like the reference vectors, sends round 8 with value bytes from the
+    public stream at offset 10000 (the reference frames), takes the reference confirmation and
+    then sends round 9, the next root, with value bytes at offset 40000."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "sender.sqlite")
+        provision(path, "alice", SEED, "parity", PILOT_3, LABEL, status=False)
+        alice = Endpoint(path)
+        try:
+            alice.start(8, lambda n: public_bytes(10000, n))
+            if not alice.confirm(bytes.fromhex(ACK)):
+                raise AssertionError("the reference confirmation of round 8 was refused")
+            second = alice.start(9, lambda n: public_bytes(40000, n))
+        finally:
+            alice.close()
+    return [bytes(f) for f in second.routes]
+
+
+SECOND = second_root()                  # the round named 9
+
+
+def second():
+    return [share(j, frame) for j, frame in enumerate(SECOND)]
 
 
 # name: (inputs, limit, strict, expected (outcome, name, decision) per window, extra checks)
@@ -243,6 +276,35 @@ STATE = {
     "children_partial_before_parent": (3, []),
     "kept_frame_differs": (1, []),
     "kept_frame_is_honest": (1, []),
+}
+
+
+ACCEPTED = [("complete", 8, "accepted")]
+BOTH = [("complete", 8, "accepted"), ("complete", 9, "accepted")]
+# Two segments of one input, as in `RootPair.lean`. The second segment is chosen from the
+# receiver's answer at name 8 on the first: the continuation after an answer or after silence.
+# name: (first segment, after an answer, after silence, expected windows on the first segment,
+# expected windows on the whole input)
+PAIRS = {
+    "two_roots": (honest(), second(), [], ACCEPTED, BOTH),
+    "late_eight": (honest()[:1], [], honest()[1:] + second(),
+                   [("incomplete", None, None)], BOTH),
+    "nine_across_the_boundary": (second()[:1] + honest(), second()[1:], [], ACCEPTED, BOTH),
+    # A complete round 9 before round 8 is a fixture for the time boundary of the event, not a
+    # claim that the adversary can obtain the second sending before it is made.
+    "early_nine": (second() + honest(), second(), [],
+                   [("complete", 9, "accepted"), ("complete", 8, "accepted")],
+                   [("complete", 9, "accepted"), ("complete", 8, "accepted"),
+                    ("complete", 9, "no_mask")]),
+    "early_rejection_spends_nine": (honest(9) + honest(), second(), [],
+                                    [("complete", 9, "bad_tag"), ("complete", 8, "accepted")],
+                                    [("complete", 9, "bad_tag"), ("complete", 8, "accepted"),
+                                     ("complete", 9, "no_mask")]),
+    "child_between": (honest(), sibling() + second(), [], ACCEPTED,
+                      [("complete", 8, "accepted"), ("complete", 16, "accepted"),
+                       ("complete", 9, "accepted")]),
+    "silence_then_nine": (honest()[:2], [], second(), [("incomplete", None, None)],
+                          [("complete", 9, "accepted")]),
 }
 
 
@@ -476,7 +538,70 @@ class ReceiverTests(unittest.TestCase):
                     peer.stdout.close()
 
 
-MARKER = "0123456789abcd"     # a recognisable fragment written into broken input values
+class PairTests(unittest.TestCase):
+    """Two root rounds, 8 then 9, in one input of two segments, without a limit, in both counting
+    modes. The receivers first get the first segment; the answer at 8 that the Lean receiver
+    gives there chooses the continuation; then both receivers get the whole concatenated input
+    in one run. Round 9 alone is a separate case: it is accepted on a fresh receiver."""
+
+    @classmethod
+    def setUpClass(cls):
+        first = {"second_alone": (second(), None, False, None)}
+        for strict in (False, True):
+            for name, (prefix, _, _, _, _) in PAIRS.items():
+                first["%s_%d" % (name, strict)] = (prefix, None, strict, None)
+        cls.first = run_lean(first)
+        cls.whole = {}
+        for case, (prefix, _, strict, _) in first.items():
+            if case == "second_alone":
+                continue
+            _, yes, no, _, _ = PAIRS[case[:-2]]
+            acks = [w["ack"] for w in cls.first[case]["windows"]
+                    if w.get("name") == 8 and w.get("decision") == "accepted"]
+            cls.whole[case] = (prefix + (yes if acks else no), None, strict, None)
+        cls.last = run_lean(cls.whole)
+        cls.folder = tempfile.mkdtemp()
+        cls.python = {}
+        for group, cases in (("first", first), ("whole", cls.whole)):
+            for case, (inputs, limit, strict, _) in cases.items():
+                cls.python[group, case], _ = run_python(group + "_" + case, inputs, limit,
+                                                        strict, cls.folder)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def test_both_segments_agree_and_meet_the_written_expectation(self):
+        for case in self.whole:
+            with self.subTest(case=case):
+                _, _, _, before, after = PAIRS[case[:-2]]
+                for group, lean, expected in (("first", self.first, before),
+                                              ("whole", self.last, after)):
+                    result = lean[case]
+                    self.assertEqual(differences(summary(result),
+                                                 summary(self.python[group, case])), [])
+                    self.assertEqual([(w["outcome"], w.get("name"), w.get("decision"))
+                                      for w in result["windows"]], expected)
+                    acks = [w["ack"] for w in result["windows"] if w.get("name") == 8
+                            and w.get("decision") == "accepted"]
+                    self.assertIn(acks, ([], [ACK]))
+                    roots = [w["name"] for w in result["windows"]
+                             if w.get("decision") == "accepted" and 8 <= w["name"] < 16]
+                    self.assertEqual(len(roots), len(set(roots)))
+
+    def test_an_early_rejection_spends_mask_nine(self):
+        # Round 9 is accepted on its own; after a wrong tag under 9 the same round finds no mask.
+        alone = self.first["second_alone"]
+        self.assertEqual(summary(alone), summary(self.python["first", "second_alone"]))
+        self.assertEqual([(w["outcome"], w.get("name"), w.get("decision"))
+                          for w in alone["windows"]], [("complete", 9, "accepted")])
+        for strict in (0, 1):
+            case = "early_rejection_spends_nine_%d" % strict
+            self.assertNotIn(9, self.last[case]["masks"])
+            self.assertEqual(self.last[case]["windows"][-1]["decision"], "no_mask")
+
+
+MARKER ="0123456789abcd"     # a recognisable fragment written into broken input values
 
 
 class HarnessTests(unittest.TestCase):

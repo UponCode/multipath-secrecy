@@ -304,7 +304,11 @@ the first root attempt, the probability is at most `7 / 2^64` with eight indepen
 masks (section 3.13). Material other than Alice's accepted at the first decision on that attempt
 has probability at most `1 / 2^64` with a secret uniform 1,064-byte round hash key independent of
 the masks, and either event at most `8 / 2^64`, for any check limit fixed in advance (section
-3.14). That the bounds above hold for the device's executions in general needs a
+3.14). For two root attempts, 8 then 9, with one such hash key, no check limit and a second
+segment of input chosen from the receiver's answers at 8 on the first, an event of four
+conditions (a wrong acceptance at 8 or 9, an acceptance at 9 before the second sending, any
+acceptance at 10 to 15) is at most `8 / 2^64` (section 3.15); it is another experiment, not a
+bound for a whole session. That the bounds above hold for the device's executions in general needs a
 composition over whole executions, which is not proved.
 
 For this profile the model states three bounds in the indices `r` and `q` of rule 6: wrong

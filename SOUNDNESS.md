@@ -695,7 +695,8 @@ bounds the own sendings of the game, not the receiver's checks, its counter, its
 it reads, and the receiver still runs every window. Windows after the decision on the attempt,
 several attempts, the check limit, confirmations, restarts and Alice's masks are not related, and
 no bound of the game is transferred to the device's executions; sections 3.13 and 3.14 carry
-bounds to two events of the reference receiver and to their union.
+bounds to two events of the reference receiver and to their union, and section 3.15 to an event
+of two root attempts.
 
 ### 3.13 A bound on acceptance under another name before the target decision
 
@@ -788,11 +789,88 @@ Boundaries. Any routes may be read for these two events of authenticity; secrecy
 reading does not follow. The bound `48 / 2^64` of section 3.13 is not added to these. The bound
 for `wrong` assumes a secret uniform hash key; a constant hash can accept other material
 (`target_wrong_only`). The example rules out a bound for an arbitrary hash; it does not show that
-exactly uniform keys are needed for every family. Outside: later windows, several attempts with one hash key, attempts with
-child names, answers the strategy adapts to, separately delivered confirmations, restarts,
+exactly uniform keys are needed for every family. Outside: later windows, several attempts with
+one hash key (two root attempts are the separate experiment of section 3.15), attempts with child
+names, answers the strategy adapts to, separately delivered confirmations, restarts,
 durable storage of the counter, and a bound conditioned on delivery or acceptance. The bench does
 not print the full material, so `wrong` is not compared between Lean and Python; that a device
 draws its masks and hash key independently and uniformly and keeps them secret is an assumption.
+
+### 3.15 Two root attempts with one hash key
+
+`proofs/RootPair.lean` bounds one event of the reference receiver for two root attempts. This is
+another experiment than that of sections 3.13 and 3.14; their bounds are not combined with it.
+
+* The experiment. One round hash key is drawn uniformly from its list, and the eight root masks
+  (names 8 to 15) independently and uniformly, once, at the start; the same key makes both honest
+  tags and every check. Alice's values `x` (under 8) and `y` (under 9), the label, the counting
+  mode, the starting counter and the strategy's functions are fixed before the draw. The receiver
+  starts from an empty buffer with no check limit and reads one stream in two segments
+  (`Scenario`). The first segment is any function of the honest tag of 8. After it, the strategy
+  gets the receiver's answers at 8 on the first segment: the list of accepted materials with the
+  confirmation frames the receiver formed, empty or with one element; any function of it may be
+  used, for instance the frame or silence. The second segment is a function of the first tag,
+  these answers and the honest tag of 9. No other answer of the receiver reaches the strategy.
+  One run of the receiver on the concatenation computes every decision (`actual`), so a set left
+  incomplete at the boundary, masks spent in the first segment and later windows carry over;
+  the answers at a root on the first segment are a prefix of its answers on the whole input
+  (`reply_prefix`).
+* The event `failure` is the union of four conditions on the receiver's output: at 8, the list
+  of acceptances over the whole stream is not empty and is not exactly Alice's result for `x`;
+  at 9, something is accepted in the first segment, even with Alice's value; at 9, the list over
+  the whole stream is not empty and is not exactly Alice's result for `y`; anything is accepted
+  at any of the names 10 to 15. Alice's result (`legitimate`) is her whole material
+  `Pilot.derive raw` with the confirmation frame the receiver forms for the name: the formed
+  frame is compared, its delivery to Alice is not modelled. A late correct acceptance at 8, a
+  rejection and a missing decision are not failures; acceptances under child names (16 and up)
+  are outside the event (`child_excluded`). The event is not the union of the events of
+  sections 3.13 and 3.14 taken over two separate runs.
+* The receiver. `root_rx`: in a run without a limit, the whole list of acceptances at a root is
+  what the root's mask makes of the first complete set under its name. A rejection spends the
+  mask, and an accepted name, at least 8, adds children at 16 and up, so nothing recreates a root
+  mask (`keep`, `root_rows`). `scan_prefix`: a set completed in a prefix stays the first one when
+  inputs follow.
+* The feedback. `feedback`: unless a changed set at 8 is accepted, the answer at 8 on the first
+  segment equals `fake`, which the strategy can compute from the first tag alone; the changed set
+  is charged in the bound (`firstRisk`). No replacement of the answer is assumed outside that
+  condition.
+* Name 9. `conditional_second`: for a fixed first tag, two cases exclude each other. If the first
+  segment already completes a set at 9, its acceptance is one guess of the fresh mask of 9, made
+  before its tag exists. Otherwise the first complete set at 9 is chosen after the second honest
+  tag, and `changed_bound` charges it; frames of 9 that arrived earlier are covered by this case.
+  So name 9 costs at most one term.
+* The shared key. `tag_average`, `two_actual`: for each hash key separately, the other target's
+  mask is replaced by its public tag in the finite sums, a bijection for a fixed key; no
+  uniformity of the key after an observation is assumed. The targets 8 and 9 together cost at
+  most `2 / 2^t`, and the names 10 to 15 one guess of their own mask each (`six`), at most
+  `6 / 2^t`.
+* The bound. `pair_bound`: for an exact XOR-universal family, `2^t · sampleCount ≤ 8 · total`,
+  where `total` is the number of keys times `(2^t)^8` (`count_all`). For `IC-PILOT-3`:
+  `pilot3_pair` (`8 / 2^64`) and `pilot3_positive`. `pilot3_flights` applies it to the scenario
+  made of two flights with fixed value shares and tag-splitting masks, any routes read;
+  `flights_inputs` shows that its two segments are the inputs and views of `Attempt.flightOf`.
+  The bound holds for each such pair of fixed data; no theorem averages over the sender's
+  generator. In this wrapper the moves of the second segment refer to the sending under 9, so
+  an unread honest frame of 8 cannot be delivered late there; `pilot3_pair` itself allows any
+  inputs, such frames included, since they are a function of the first tag.
+* Examples: two honest attempts (`adaptive_ok`); the answer steers the continuation
+  (`reply_steers`); an early acceptance at 9 (`early_nine`); an early rejection spends mask 9, so
+  a correct second tag then fails although it passes alone (`first_spends`); a set of 9 across
+  the boundary (`crosses_boundary`); a delayed correct 8 (`delayed_eight`); another root
+  (`other_root`); a child name outside the event (`child_excluded`); with a constant hash another
+  value passes at 8 (`constant_forges`).
+
+Boundaries. `8 / 2^64` is for this event and this experiment only; the equal numbers of sections
+3.14 and 3.15 do not give a bound for a whole session of any length. Outside: a check limit
+(removing a limit can change the chosen second segment, so an argument about fewer checks does
+not carry the bound over); feedback other than the answers at 8 after the first segment;
+adaptation within a segment; a second value chosen after the first answer; more attempts; child
+names, whose masks come from the parent's value and need a separate model of what the adversary
+knows of it; secrecy under full reading (reading every route is allowed for this event of
+authenticity only); delivery and checking of confirmations by Alice; restarts and stored state.
+The bound is a sum and is not shown to be tight. The bench runs seven pairs of segments through
+the Lean and the Python receivers (section 6); agreement there does not make the two receivers
+formally equivalent.
 
 ## 4. Assumptions that are not theorems
 
@@ -848,8 +926,9 @@ hypothesis of a theorem.
   game is proved for the local computation of `land` (section 3.7) and for the first attempts
   of a session, with any number of own windows of the adversary before the first decision on the
   target (sections 3.8, 3.9, 3.11 and 3.12), and probability bounds are carried to two events of
-  its output in the first root attempt and to their union (sections 3.13 and 3.14); not for whole
-  executions, and the whole queue of the bench
+  its output in the first root attempt and to their union (sections 3.13 and 3.14), and to one
+  event of two root attempts with one hash key and one point of feedback (section 3.15); not for
+  whole executions, and the whole queue of the bench
   (eviction by age and number) is not proved.
 * Chains of the joint game have no profile-form theorem: there is no `pilot3_…` instance for
   chains, and the numbers are added over the links.
@@ -945,8 +1024,15 @@ section 3.6.
   a set of the name 32, which no place has, before round 8: no mask is spent, the masks are
   those of round 8 alone, and with strict counting the counter is 2. Two cases spend mask 9
   once before round 8: its set comes twice (the second finds no mask), or one frame of it
-  stays in the buffer while a set of 32 decides. Further
-  tests check that `pilot/Receiver.lean` refuses a configuration of the wrong size, a pair
+  stays in the buffer while a set of 32 decides. Seven pairs of runs, in both counting modes,
+  follow the experiment of section 3.15: both receivers get a first segment, the Lean receiver's
+  answer at name 8 chooses the continuation, and both get the whole concatenated input in one
+  run, with a written expectation for both runs. Round 9 is made by the Python sender after the
+  confirmation of round 8. The pairs cover two honest roots, a late round 8, a set of 9 across the
+  boundary, a complete 9 before 8 (a fixture for the time boundary, not a claim that the second
+  sending is available early), a wrong tag under 9 before 8 after which the correct round 9 finds
+  no mask (it is accepted on a fresh receiver), a child round between, and silence followed by 9.
+  Further tests check that `pilot/Receiver.lean` refuses a configuration of the wrong size, a pair
   with other than two elements and an unreadable file with exit code 2, and prints no part
   of an input value.
   This establishes agreement on those inputs; the proof covers only the Lean function.
