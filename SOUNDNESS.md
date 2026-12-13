@@ -695,8 +695,8 @@ bounds the own sendings of the game, not the receiver's checks, its counter, its
 it reads, and the receiver still runs every window. Windows after the decision on the attempt,
 several attempts, the check limit, confirmations, restarts and Alice's masks are not related, and
 no bound of the game is transferred to the device's executions; sections 3.13 and 3.14 carry
-bounds to two events of the reference receiver and to their union, and section 3.15 to an event
-of two root attempts.
+bounds to two events of the reference receiver and to their union, and sections 3.15 and 3.16 to
+an event of two root attempts, without and with a check limit.
 
 ### 3.13 A bound on acceptance under another name before the target decision
 
@@ -863,8 +863,8 @@ another experiment than that of sections 3.13 and 3.14; their bounds are not com
 
 Boundaries. `8 / 2^64` is for this event and this experiment only; the equal numbers of sections
 3.14 and 3.15 do not give a bound for a whole session of any length. Outside: a check limit
-(removing a limit can change the chosen second segment, so an argument about fewer checks does
-not carry the bound over); feedback other than the answers at 8 after the first segment;
+(removing a limit can change the chosen second segment, so an argument about fewer checks alone
+does not carry the bound over; section 3.16 proves the bound for any fixed limit); feedback other than the answers at 8 after the first segment;
 adaptation within a segment; a second value chosen after the first answer; more attempts; child
 names, whose masks come from the parent's value and need a separate model of what the adversary
 knows of it; secrecy under full reading (reading every route is allowed for this event of
@@ -872,6 +872,59 @@ authenticity only); delivery and checking of confirmations by Alice; restarts an
 The bound is a sum and is not shown to be tight. The bench runs seven pairs of segments through
 the Lean and the Python receivers (section 6); agreement there does not make the two receivers
 formally equivalent.
+
+### 3.16 A fixed check limit in the two-root experiment
+
+`proofs/PairLimit.lean` keeps the experiment and the event of section 3.15 and adds a check
+limit, fixed in advance with the counting mode and the starting counter. At each limit the
+actual answers at 8 of the receiver with that limit choose the second segment (`input`), so
+different limits can lead to different inputs; the strategy's functions, Alice's values and the
+draw are the same. `violation` is `failure` for the receiver with the limit; without a limit the
+two coincide by definition (`no_limit`, `no_limit_count`).
+
+* Two limits. `Tighter lo hi`: whenever `lo` is not reached at a counter value, `hi` is not
+  reached either; finite limits are ordered as numbers and no limit is the largest
+  (`finite_order`, `top`). In one counting mode, until `lo` is reached the two receivers take
+  the same steps with the same states (`same_step`); once `lo` is reached, no later set is
+  accepted, in loose counting too, where a name without a mask is still answered `noMask`
+  (`stopped`). On one input, the acceptances under each name at `lo` are a prefix of those at
+  `hi` (`truncates`).
+* Different continuations. `frozen`: on the sets of a first segment, either the decision rows
+  at both limits agree, or the receiver at `lo` is already frozen, and then the prefix relation
+  holds for any two continuations, even different ones; no equality of the states after the
+  boundary is needed. `sets_prefix` and `decisions_prefix`: appending inputs keeps every complete
+  set and every completed decision with its state in place, and a set incomplete at the boundary
+  may complete later. `adaptive`: a continuation chosen by one function of the decision rows of
+  the first segment, evaluated at each limit, keeps the prefix relation under each name.
+* Two statements of different scope. The comparison of limits (`adaptive`) holds for any
+  function of the full decision rows. The probability bound uses only the feedback of section
+  3.15, the answers at 8: `on_whole` and `subevent` give that a violation at `lo` implies a
+  violation at `hi` at every draw, `count_le` and `count_chain` that the count of the event does
+  not decrease as the limit grows, and `limit_bound` and `pilot3_limit` that
+  `2^t · limitedCount ≤ 8 · total`, through `RootPair.pair_bound`. For `IC-PILOT-3` the event has probability at most `8 / 2^64`
+  for every fixed limit, counting mode and starting counter. With the limit reached at the start,
+  a zero limit included, there is no violation and no acceptance (`no_checks_left`).
+* Late frames of the first sending. `mixed`: each move of the second segment names the sending
+  under 8 or under 9, so an unread honest frame of 8 can be passed late without its bytes being
+  known; the strategy still gets the two views and the answers at 8. `mixed_inputs` shows that
+  the segments are the moves applied to the two flights of `Attempt.flightOf`, and
+  `pilot3_mixed` gives the bound for any fixed limit. `RootPair.fromFlights` is kept with its
+  narrower moves.
+* Examples: the limit changes the continuation (`different_inputs`); loose counting does not
+  charge a name without a mask (`loose_missing`); a limit reached at the start
+  (`already_full`); an early acceptance at 9 stays a violation (`early_stays`); a repeat after a
+  rejection costs a check in strict counting only (`repeated_nine`); a set of 8 across the
+  boundary with limits 1 and 2 (`split_eight`); interleaved frames of two unread sendings
+  (`delayed_unread`).
+
+Boundaries. The comparison is for one strategy, one counting mode, one starting counter and one
+draw; counting modes, counters and strategies are not compared (`repeated_nine` shows the modes
+deciding differently at one limit). A small limit refuses everything, so the bound says nothing
+about availability. The limit is the reference receiver's check limit; other quotas of the bench
+are related to it by rules and tests only. Delivery of confirmations to Alice, secrecy under full
+reading, child names, feedback beyond the answers at 8 and whole sessions stay outside, as in
+section 3.15. The bench runs four of these experiments at the limits 1, 2 and none in both modes
+(section 6).
 
 ## 4. Assumptions that are not theorems
 
@@ -928,8 +981,8 @@ hypothesis of a theorem.
   of a session, with any number of own windows of the adversary before the first decision on the
   target (sections 3.8, 3.9, 3.11 and 3.12), and probability bounds are carried to two events of
   its output in the first root attempt and to their union (sections 3.13 and 3.14), and to one
-  event of two root attempts with one hash key and one point of feedback (section 3.15); not for
-  whole executions, and the whole queue of the bench
+  event of two root attempts with one hash key and one point of feedback, with any fixed check
+  limit (sections 3.15 and 3.16); not for whole executions, and the whole queue of the bench
   (eviction by age and number) is not proved.
 * Chains of the joint game have no profile-form theorem: there is no `pilot3_…` instance for
   chains, and the numbers are added over the links.
@@ -1033,6 +1086,12 @@ section 3.6.
   boundary, a complete 9 before 8 (a fixture for the time boundary, not a claim that the second
   sending is available early), a wrong tag under 9 before 8 after which the correct round 9 finds
   no mask (it is accepted on a fresh receiver), a child round between, and silence followed by 9.
+  Four such experiments run at the check limits 1, 2 and none in both counting modes (section
+  3.16): at each limit the Lean receiver's answer at 8 chooses the continuation, the accepted
+  names are written for each mode and limit, the accepted rounds at a smaller limit are a prefix
+  of those at the next larger one, and where the continuation changed (among them a set of 32
+  charged by strict counting with limit 1, and an early 9), the receiver at the smaller limit
+  accepts nothing after the first segment.
   Further tests check that `pilot/Receiver.lean` refuses a configuration of the wrong size, a pair
   with other than two elements and an unreadable file with exit code 2, and prints no part
   of an input value.

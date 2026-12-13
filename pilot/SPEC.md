@@ -308,7 +308,9 @@ the masks, and either event at most `8 / 2^64`, for any check limit fixed in adv
 segment of input chosen from the receiver's answers at 8 on the first, an event of four
 conditions (a wrong acceptance at 8 or 9, an acceptance at 9 before the second sending, any
 acceptance at 10 to 15) is at most `8 / 2^64` (section 3.15); it is another experiment, not a
-bound for a whole session. That the bounds above hold for the device's executions in general needs a
+bound for a whole session. The same bound holds with any check limit fixed in advance, and for
+one strategy a smaller limit never raises it, although the answer at 8 and so the continuation
+can differ between limits (section 3.16); this says nothing about availability. That the bounds above hold for the device's executions in general needs a
 composition over whole executions, which is not proved.
 
 For this profile the model states three bounds in the indices `r` and `q` of rule 6: wrong

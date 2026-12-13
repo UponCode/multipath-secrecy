@@ -27,6 +27,12 @@ Every case is a list of envelopes, each with the number of the input it arrived 
   runs are compared as above and against a written expectation. Round 9 is made by the Python
   sender after the confirmation of round 8 (`second_root`). One case checks that a wrong tag
   under 9 spends mask 9: the correct round 9, accepted on a fresh receiver, then finds no mask.
+* The same experiments with check limits 1, 2 and none (`LimitTests`, `proofs/PairLimit.lean`):
+  at each limit the answer at 8 of the Lean receiver with that limit chooses the continuation,
+  so the whole inputs can differ between limits. Compared as above, with the accepted names
+  written for each mode and limit; the accepted rounds at a smaller limit are a prefix of those
+  at the next larger one, and where the continuation changed, the receiver at the smaller limit
+  accepts nothing after the first segment.
 
 Agreement is a test on these inputs, not a proof about the Python or JavaScript programs. The
 harness tests at the end check that `pilot/Receiver.lean` refuses a configuration of the wrong
@@ -305,6 +311,29 @@ PAIRS = {
                        ("complete", 9, "accepted")]),
     "silence_then_nine": (honest()[:2], [], second(), [("incomplete", None, None)],
                           [("complete", 9, "accepted")]),
+}
+
+LIMITS = (1, 2, None)
+# The same two-segment experiments with check limits, as in `PairLimit.lean`: at each limit the
+# answer at 8 of the receiver with that limit chooses the continuation. name: (first segment,
+# after an answer, after silence, the names accepted on the whole input by (strict, limit)).
+LIMIT_CASES = {
+    # A set of 32, which no place has: strict counting charges it, loose counting does not.
+    "missing_mask": (honest(32) + honest(), second(), honest() + sibling(), {
+        (True, 1): [], (False, 1): [8], (True, 2): [8], (False, 2): [8, 9],
+        (True, None): [8, 9], (False, None): [8, 9]}),
+    # A wrong set of 9 and its repeat: the repeat finds no mask; only strict counting charges it.
+    "repeated_nine": (honest(9) * 2 + honest(), second(), honest() + sibling(), {
+        (True, 1): [], (False, 1): [], (True, 2): [], (False, 2): [8],
+        (True, None): [8], (False, None): [8]}),
+    # A complete 9 before 8, a fixture for the time boundary of the event.
+    "early_nine": (second() + honest(), second(), honest(), {
+        (True, 1): [9], (False, 1): [9], (True, 2): [9, 8], (False, 2): [9, 8],
+        (True, None): [9, 8], (False, None): [9, 8]}),
+    # Round 9 across the boundary.
+    "nine_across_the_boundary": (second()[:1] + honest(), second()[1:], honest(), {
+        (True, 1): [8], (False, 1): [8], (True, 2): [8, 9], (False, 2): [8, 9],
+        (True, None): [8, 9], (False, None): [8, 9]}),
 }
 
 
@@ -599,6 +628,71 @@ class PairTests(unittest.TestCase):
             case = "early_rejection_spends_nine_%d" % strict
             self.assertNotIn(9, self.last[case]["masks"])
             self.assertEqual(self.last[case]["windows"][-1]["decision"], "no_mask")
+
+
+def accepted_rounds(result):
+    return [(w["name"], w["ack"]) for w in result["windows"] if w.get("decision") == "accepted"]
+
+
+class LimitTests(unittest.TestCase):
+    """The two-segment experiments at the limits 1, 2 and none, in both counting modes. At each
+    limit the Lean receiver's answer at 8 on the first segment chooses the continuation, so the
+    whole inputs can differ between limits; Lean and Python get the same inputs at each limit."""
+
+    @classmethod
+    def setUpClass(cls):
+        first = {}
+        for name, (prefix, _, _, _) in LIMIT_CASES.items():
+            for strict in (False, True):
+                for index, limit in enumerate(LIMITS):
+                    first["%s_%d_%d" % (name, strict, index)] = (prefix, limit, strict, None)
+        cls.first = run_lean(first)
+        cls.whole = {}
+        for case, (prefix, limit, strict, _) in first.items():
+            _, yes, no, _ = LIMIT_CASES[case[:-4]]
+            acks = [a for n, a in accepted_rounds(cls.first[case]) if n == 8]
+            cls.whole[case] = (prefix + (yes if acks else no), limit, strict, None)
+        cls.last = run_lean(cls.whole)
+        cls.folder = tempfile.mkdtemp()
+        cls.python = {}
+        for group, cases in (("first", first), ("whole", cls.whole)):
+            for case, (inputs, limit, strict, _) in cases.items():
+                cls.python[group, case], _ = run_python(group + "_" + case, inputs, limit,
+                                                        strict, cls.folder)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def test_both_receivers_agree_and_meet_the_written_expectation(self):
+        for case in self.whole:
+            with self.subTest(case=case):
+                for group, lean in (("first", self.first), ("whole", self.last)):
+                    self.assertEqual(differences(summary(lean[case]),
+                                                 summary(self.python[group, case])), [])
+                    acks = [a for n, a in accepted_rounds(lean[case]) if n == 8]
+                    self.assertIn(acks, ([], [ACK]))
+                name, strict, index = case[:-4], case[-3] == "1", int(case[-1])
+                expected = LIMIT_CASES[name][3][strict, LIMITS[index]]
+                self.assertEqual([n for n, _ in accepted_rounds(self.last[case])], expected)
+
+    def test_acceptances_grow_with_the_limit_even_when_the_continuation_changes(self):
+        changed = []
+        for name in LIMIT_CASES:
+            for strict in (0, 1):
+                for index in range(len(LIMITS) - 1):
+                    small = "%s_%d_%d" % (name, strict, index)
+                    large = "%s_%d_%d" % (name, strict, index + 1)
+                    for runs in (self.first, self.last):
+                        x, y = accepted_rounds(runs[small]), accepted_rounds(runs[large])
+                        self.assertEqual(x, y[:len(x)], small)
+                    if self.whole[small][0] != self.whole[large][0]:
+                        changed.append(small)
+                        # The tighter receiver accepts nothing after the first segment.
+                        self.assertEqual(accepted_rounds(self.first[small]),
+                                         accepted_rounds(self.last[small]), small)
+        self.assertIn("missing_mask_1_0", changed)      # strict, limit 1 against limit 2
+        self.assertIn("early_nine_1_0", changed)
 
 
 MARKER ="0123456789abcd"     # a recognisable fragment written into broken input values
