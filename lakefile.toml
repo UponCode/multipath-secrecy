@@ -11,7 +11,7 @@ defaultTargets = [
   "Rollover", "ChainBad", "Adaptive", "Compose", "Spare", "Handout", "Recall", "Late",
   "LateAcc", "Routes", "Settle", "Known", "Joint", "Mark", "Ask", "Fresh", "FreshTwo", "FreshMade", "JointTwo", "JointChain",
   "Receiver", "Landing", "Attempt", "Stray", "Trace", "Foreign", "FirstSeen", "ForeignBound",
-  "TargetBound", "RootPair", "PairLimit",
+  "TargetBound", "RootPair", "PairLimit", "RootFeedback",
   "Audit"
 ]
 
@@ -245,6 +245,9 @@ name = "RootPair"
 
 [[lean_lib]]
 name = "PairLimit"
+
+[[lean_lib]]
+name = "RootFeedback"
 
 [[lean_lib]]
 name = "Audit"

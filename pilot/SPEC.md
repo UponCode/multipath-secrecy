@@ -310,8 +310,13 @@ conditions (a wrong acceptance at 8 or 9, an acceptance at 9 before the second s
 acceptance at 10 to 15) is at most `8 / 2^64` (section 3.15); it is another experiment, not a
 bound for a whole session. The same bound holds with any check limit fixed in advance, and for
 one strategy a smaller limit never raises it, although the answer at 8 and so the continuation
-can differ between limits (section 3.16); this says nothing about availability. That the bounds above hold for the device's executions in general needs a
-composition over whole executions, which is not proved.
+can differ between limits (section 3.16); this says nothing about availability. The bound also
+holds when the second segment is chosen from every root decision on the first, with the reasons
+of refusals, the accepted material and the confirmation frames, still for two sendings and one
+point of adaptation (section 3.17); at a finite limit in loose counting a refusal code can
+depend on a child decision, which the proof handles by comparing limits first. That the bounds
+above hold for the device's executions in general needs a composition over whole executions,
+which is not proved.
 
 For this profile the model states three bounds in the indices `r` and `q` of rule 6: wrong
 publication, bad outcome or a matching early confirmation, at most `(5r + q)/2^64 + r/2^8446`;

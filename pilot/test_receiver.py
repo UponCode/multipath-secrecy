@@ -34,6 +34,14 @@ Every case is a list of envelopes, each with the number of the input it arrived 
   acceptance, are a prefix of those at the next larger one (a check stronger than `adaptive`,
   which compares each name separately), and where the continuation changed, the receiver at the
   smaller limit accepts nothing after the first segment.
+* The experiment with the report of root decisions as feedback (`FeedbackTests`,
+  `proofs/RootFeedback.lean`), at the limits 0, 1, 3 and none in both modes: the Lean receiver's
+  report on the first segment, the name, decision and confirmation frame of every complete root
+  set, chooses the continuation, by the reason of a refusal too. Compared as above and on the
+  reports, with written reports for the main branches. Two cases differ only by an accepted or a
+  refused child set before a set of 32: in loose counting with limit 3 the later refusal under
+  10 is `limit` in one and `bad_tag` in the other. The inputs are synthetic; the bench does not
+  compare the accepted material and does not test whether such codes reach the network.
 
 Agreement is a test on these inputs, not a proof about the Python or JavaScript programs. The
 harness tests at the end check that `pilot/Receiver.lean` refuses a configuration of the wrong
@@ -694,6 +702,140 @@ class LimitTests(unittest.TestCase):
                                          accepted_rounds(self.last[small]), small)
         self.assertIn("missing_mask_1_0", changed)      # strict, limit 1 against limit 2
         self.assertIn("early_nine_1_0", changed)
+
+
+FEEDBACK_LIMITS = (0, 1, 3, None)
+# First segments of the experiment of `RootFeedback.lean`. At each limit the continuation is
+# chosen from the Lean receiver's report of root decisions on the first segment.
+FEEDBACK_PREFIXES = {
+    "silent": honest()[:1],
+    # A complete round 9 before 8, a fixture for the time boundary of the event.
+    "early": second() + honest(),
+    "spent": honest(9) * 2 + honest(),
+    "other": honest(15) + honest(10) + honest(15) + honest(),
+    "split": second()[:1] + honest(),
+    # 16 is accepted, so 32 has a mask and its wrong set costs a check in loose counting too.
+    "with_child": honest() + sibling() + honest(32) + honest(10),
+    # 16 is refused, so 32 has no mask and costs a check in strict counting only.
+    "without_child": honest() + honest(16) + honest(32) + honest(10),
+    "repeat": honest() * 2,
+}
+
+
+def root_report(result):
+    """The report of `RootFeedback.lean` as the bench sees it: the name, the decision and the
+    confirmation frame of each complete set under 8 to 15, in order. The material is not
+    compared."""
+    return [(w["name"], w["decision"], w.get("ack") or "") for w in result["windows"]
+            if w["outcome"] == "complete" and 8 <= w["name"] < 16]
+
+
+def feedback_branch(report):
+    """The continuation chosen from a report, and the name of the branch."""
+    if not report:
+        return honest()[1:] + second(), "empty"
+    if any(d == "limit" for _, d, _ in report):
+        return honest(), "limit"
+    if any(n == 9 and d == "accepted" for n, d, _ in report):
+        return honest(11), "early"
+    if any(d == "no_mask" for _, d, _ in report):
+        return second() + honest(12), "spent"
+    if any(d == "bad_tag" for _, d, _ in report):
+        return honest(13) + second(), "wrong"
+    return second(), "answer"
+
+
+class FeedbackTests(unittest.TestCase):
+    """The experiment with the report of root decisions as feedback, at the limits 0, 1, 3 and
+    none, in both counting modes. At each limit the Lean receiver's report on the first segment
+    chooses the continuation, by the reasons of refusals too; Lean and Python get the same
+    inputs at each limit."""
+
+    @classmethod
+    def setUpClass(cls):
+        first = {}
+        for name, prefix in FEEDBACK_PREFIXES.items():
+            for strict in (False, True):
+                for index, limit in enumerate(FEEDBACK_LIMITS):
+                    first["%s_%d_%d" % (name, strict, index)] = (prefix, limit, strict, None)
+        cls.first = run_lean(first)
+        cls.whole, cls.branch = {}, {}
+        for case, (prefix, limit, strict, _) in first.items():
+            suffix, cls.branch[case] = feedback_branch(root_report(cls.first[case]))
+            cls.whole[case] = (prefix + suffix, limit, strict, None)
+        cls.last = run_lean(cls.whole)
+        cls.folder = tempfile.mkdtemp()
+        cls.python = {}
+        for group, cases in (("first", first), ("whole", cls.whole)):
+            for case, (inputs, limit, strict, _) in cases.items():
+                cls.python[group, case], _ = run_python(group + "_" + case, inputs, limit,
+                                                        strict, cls.folder)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def report_of(self, name, strict, limit):
+        case = "%s_%d_%d" % (name, strict, FEEDBACK_LIMITS.index(limit))
+        return [(n, d) for n, d, _ in root_report(self.first[case])]
+
+    def test_both_receivers_agree_on_the_windows_and_the_reports(self):
+        for case in self.whole:
+            with self.subTest(case=case):
+                for group, lean in (("first", self.first), ("whole", self.last)):
+                    python = self.python[group, case]
+                    self.assertEqual(differences(summary(lean[case]), summary(python)), [])
+                    self.assertEqual(root_report(lean[case]), root_report(python))
+                if self.branch[case] == "answer":
+                    self.assertEqual(root_report(self.first[case]), [(8, "accepted", ACK)])
+        self.assertEqual(set(self.branch.values()),
+                         {"empty", "limit", "early", "spent", "wrong", "answer"})
+
+    def test_written_reports(self):
+        r = self.report_of
+        for name in FEEDBACK_PREFIXES:
+            # Without a limit the counting mode does not change a decision.
+            self.assertEqual(r(name, False, None), r(name, True, None), name)
+            for strict in (False, True):
+                # A limit reached at the start: every root set is refused for the limit, and
+                # nothing is accepted on the whole input.
+                self.assertLessEqual({d for _, d in r(name, strict, 0)}, {"limit"}, name)
+                self.assertEqual(accepted_rounds(self.last["%s_%d_0" % (name, strict)]), [])
+        self.assertEqual(r("silent", False, None), [])
+        self.assertEqual(r("split", False, None), [(8, "accepted")])
+        self.assertEqual(r("early", False, None), [(9, "accepted"), (8, "accepted")])
+        self.assertEqual(r("spent", False, None),
+                         [(9, "bad_tag"), (9, "no_mask"), (8, "accepted")])
+        self.assertEqual(r("other", False, None),
+                         [(15, "bad_tag"), (10, "bad_tag"), (15, "no_mask"), (8, "accepted")])
+        self.assertEqual(r("repeat", False, None), [(8, "accepted"), (8, "no_mask")])
+        self.assertEqual(r("repeat", True, 1), [(8, "accepted"), (8, "limit")])
+
+    def test_a_child_decision_changes_a_refusal_code_in_loose_counting(self):
+        r = self.report_of
+        for strict in (False, True):
+            self.assertEqual(r("with_child", strict, None), [(8, "accepted"), (10, "bad_tag")])
+            self.assertEqual(r("without_child", strict, None), r("with_child", strict, None))
+        self.assertEqual(r("with_child", False, 3)[-1], (10, "limit"))
+        self.assertEqual(r("without_child", False, 3)[-1], (10, "bad_tag"))
+        self.assertEqual(r("with_child", True, 3), r("without_child", True, 3))
+
+    def test_acceptances_grow_with_the_limit_even_when_the_continuation_changes(self):
+        changed = 0
+        for name in FEEDBACK_PREFIXES:
+            for strict in (0, 1):
+                for index in range(len(FEEDBACK_LIMITS) - 1):
+                    small = "%s_%d_%d" % (name, strict, index)
+                    large = "%s_%d_%d" % (name, strict, index + 1)
+                    for runs in (self.first, self.last):
+                        x, y = accepted_rounds(runs[small]), accepted_rounds(runs[large])
+                        self.assertEqual(x, y[:len(x)], small)
+                    if self.whole[small][0] != self.whole[large][0]:
+                        changed += 1
+                        # The tighter receiver accepts nothing after the first segment.
+                        self.assertEqual(accepted_rounds(self.first[small]),
+                                         accepted_rounds(self.last[small]), small)
+        self.assertEqual(changed, 14)
 
 
 MARKER ="0123456789abcd"     # a recognisable fragment written into broken input values
