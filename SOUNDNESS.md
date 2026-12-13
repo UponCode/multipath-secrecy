@@ -836,9 +836,10 @@ another experiment than that of sections 3.13 and 3.14; their bounds are not com
   condition.
 * Name 9. `conditional_second`: for a fixed first tag, two cases exclude each other. If the first
   segment already completes a set at 9, its acceptance is one guess of the fresh mask of 9, made
-  before its tag exists. Otherwise the first complete set at 9 is chosen after the second honest
-  tag, and `changed_bound` charges it; frames of 9 that arrived earlier are covered by this case.
-  So name 9 costs at most one term.
+  before its tag exists. Otherwise the first complete set at 9, if any, is chosen after the second
+  honest tag, and `changed_bound` charges it; frames of 9 that arrived earlier are covered by this
+  case, and when no complete set at 9 appears at all, name 9 adds nothing. So name 9 costs at most
+  one term.
 * The shared key. `tag_average`, `two_actual`: for each hash key separately, the other target's
   mask is replaced by its public tag in the finite sums, a bijection for a fixed key; no
   uniformity of the key after an observation is assumed. The targets 8 and 9 together cost at
