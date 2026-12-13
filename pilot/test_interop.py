@@ -77,9 +77,19 @@ class Peer:
         return json.loads(self.process.stdout.readline())
 
     def close(self):
-        self.process.stdin.close()
-        self.process.wait(timeout=10)
-        self.process.stdout.close()
+        """Close both pipes and wait for this peer's own process. A peer that does not exit
+        within the timeout is killed and the timeout is raised; a nonzero exit code fails."""
+        try:
+            self.process.stdin.close()
+            code = self.process.wait(timeout=10)
+        except BaseException:
+            self.process.kill()
+            self.process.wait()
+            raise
+        finally:
+            self.process.stdout.close()
+        if code != 0:
+            raise AssertionError("the program under test exited with code %d" % code)
 
 
 PILOTS = {3: PILOT_3, 4: PILOT_4, 5: PILOT_5}
