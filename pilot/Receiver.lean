@@ -1,30 +1,14 @@
 import Lean
-import Landing
+import RiskLimit
 
 set_option autoImplicit false
 
-/-! The bench entry of the reference receiver of `IC-PILOT-3`.
-
-`lake env lean --run pilot/Receiver.lean CASES.json` reads test cases, converts their
-hexadecimal fields to bytes and runs `Retry.Landing.windows` with the receiver of `IC-PILOT-3`
-(`Retry.Receiver.pilot3Receiver`) on the bytes of the envelopes: window after window, until the
-inputs are used up. The proved functions get every envelope whole, with the number of the input
-it arrived on; parsing, assembly, the decision and the passing of the buffer and of Bob's state
-from one window to the next happen inside them. This file only converts the test input and
-prints the results.
-
-A case is an object with `name`, `round_key` (1,064 bytes), `label` (8 bytes), `masks` (pairs of
-a name and 8 bytes), `limit` (a number or null), `strict` (a boolean), `checks` (a number) and
-`inputs` (pairs of an input number and the bytes of an envelope). A pair has exactly two
-elements. Byte fields are lowercase hexadecimal. The configuration must have the sizes of the
-profile (key 1,064 bytes, label and masks 8 bytes). On an unreadable file, invalid JSON, a
-missing or ill-typed field, a malformed pair, bad hexadecimal or a wrong size, the program
-prints a message that names the field and the position but no input value, and exits with code
-2 without results. The bytes
-of the envelopes are not checked here: they go to the receiver as they are. The output names,
-for each window, the outcome, the name, the decision, the confirmation frame and the number of
-inputs consumed; at the end, the names of the masks Bob holds, the counter and the names with a
-partial tuple in the buffer. No key or mask value is printed. -/
+/-! Reference window stream for IC-PILOT-3 (default) and IC-PILOT-6.
+Each test case may set profile to 3 or 6. The label is eight bytes.
+Profile 3 requires a 1064-byte round key and eight-byte masks.
+Profile 6 requires a 1104-byte round key and sixteen-byte masks.
+All fields and pairs are validated before printing any result. Envelopes
+are passed whole to Landing.windows. Never log input values on failure. -/
 
 namespace ReceiverBench
 
@@ -81,28 +65,25 @@ private def pairs (j : Json) (key : String) : Except String (List (Nat × Bytes)
     let some b := xs[1]? | throw s!"{what} needs exactly two elements"
     return (← natOf what a, ← fromHex what (← strOf what b))
 
-/-- The configuration has exactly the sizes of `IC-PILOT-3`: a round-hash key of 1,064 bytes, a
-session label of 8 bytes and masks of 8 bytes. The envelopes are not checked here: their bytes,
-whatever they are, go to the receiver. -/
-private def checkSizes (key label : Bytes) (masks : List (Nat × Bytes)) : Except String Unit := do
-  if key.length != 1064 then throw "round_key must be 1064 bytes"
+private def checkSizes (width keySize : Nat) (key label : Bytes) (masks : List (Nat × Bytes)) : Except String Unit := do
+  if key.length != keySize then throw s!"round_key must be {keySize} bytes"
   if label.length != 8 then throw "label must be 8 bytes"
   for (k, (_, bs)) in (List.range masks.length).zip masks do
-    if bs.length != 8 then throw s!"masks[{k}] must be 8 bytes"
+    if bs.length != width then throw s!"masks[{k}] must be {width} bytes"
 
-private def decisionName : Decision 1024 8 → String
+private def decisionName {w : Nat} : Decision 1024 w → String
   | .noChildren => "no_children"
   | .limit => "limit"
   | .noMask => "no_mask"
   | .badTag => "bad_tag"
   | .accepted _ _ => "accepted"
 
-private def ackOf : Decision 1024 8 → String
+private def ackOf {w : Nat} : Decision 1024 w → String
   | .accepted _ ack => toHex ack
   | _ => ""
 
 /-- One window as printed. -/
-private def windowJson (r : Result 1024 8) : Json :=
+private def windowJson {w : Nat} (r : Result 1024 w) : Json :=
   match r.outcome with
   | .incomplete => Json.mkObj [("outcome", "incomplete"), ("used", toJson r.used)]
   | .complete i d =>
@@ -115,26 +96,36 @@ private def insertSorted (n : Nat) : List Nat → List Nat
 
 private def sortNats (ns : List Nat) : List Nat := ns.foldr insertSorted []
 
-private def runCase (c : Json) : Except String Json := do
+private def executeCase (w m keySize : Nat)
+    (hash : Bytes → RawB 1024 w → BitVec (8*w)) (c : Json) : Except String Json := do
   let name ← strOf "name" (← field c "name")
   let key ← hexField c "round_key"
   let label ← hexField c "label"
   let masks ← pairs c "masks"
-  checkSizes key label masks
+  checkSizes w keySize key label masks
   let limit ← match ← field c "limit" with
     | Json.null => pure none
     | j => some <$> natOf "limit" j
   let strict ← (← field c "strict").getBool?.mapError fun _ => "strict must be a boolean"
   let checks ← natOf "checks" (← field c "checks")
   let inputs ← pairs c "inputs"
-  let st : State 8 := ⟨masks.map (fun (n, bs) => (n, ofBytes (8 * 8) bs)), checks⟩
-  let rs := Retry.Landing.windows 2 (pilot3Hash key) ⟨limit, strict⟩ label (inputs.length + 1)
+  let st : State w := ⟨masks.map (fun (n, bs) => (n, ofBytes (8 * w) bs)), checks⟩
+  let rs := Retry.Landing.windows m (hash key) ⟨limit, strict⟩ label (inputs.length + 1)
     [] st inputs
   let buf := (rs.getLast?.map (·.buffer)).getD []
   let st' := (rs.getLast?.map (·.state)).getD st
   return Json.mkObj [("name", toJson name), ("windows", toJson (rs.map windowJson)),
     ("masks", toJson (sortNats (st'.masks.map (·.1)))), ("checks", toJson st'.checks),
     ("pending", toJson (sortNats (buf.map (·.1))))]
+
+private def runCase (c : Json) : Except String Json := do
+  let profile ← match c.getObjVal? "profile" with
+    | .error _ => pure 3
+    | .ok v => natOf "profile" v
+  match profile with
+  | 3 => executeCase 8 2 1064 pilot3Hash c
+  | 6 => executeCase 16 1 1104 Retry.Renewal.Post.wideHash c
+  | _ => throw "unsupported profile"
 
 end ReceiverBench
 

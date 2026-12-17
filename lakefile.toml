@@ -13,6 +13,21 @@ defaultTargets = [
   "Receiver", "Landing", "Attempt", "Stray", "Trace", "Foreign", "FirstSeen", "ForeignBound",
   "TargetBound", "RootPair", "PairLimit", "RootFeedback", "StrictReport", "Boundaries",
   "TripleBound", "Octet",
+  "Refresh", "RenewWire", "ReserveView", "Returns", "Frontier",
+  "TransitFlow", "Ledger", "DualView", "FreshOutputs", "TransitDemo",
+  "DeferredAck", "LaterGuess", "Matching", "RoutePair", "PostNetwork",
+  "JointIssue", "JointPrivacy", "RiskLimit", "PostTrials", "KeyPieces",
+  "SplitTapeLaw", "LivePolicy", "LiveBudget", "LiveNetwork", "LivePrivacy", "FreshWire", "LiveUse",
+  "Onward", "OnwardNet", "OnwardPrivacy", "OnwardWire",
+  "Admission", "CommonTrace", "Redraw",
+  "Unseen", "Epochs", "ReserveCut", "Escrow", "Lifetime", "LifetimeWire",
+  "ControlCost", "MaterialCut", "NamedReserve", "ClosedStage", "Combined", "Certified", "ControlBytes",
+  "StreamDraw", "StreamSelect", "StreamTicket", "StreamRound", "StreamMix",
+  "StreamLifetime", "StreamBridge", "StreamFence", "StreamAccounting", "StreamRules", "StreamMachine", "StreamPublication", "StreamCommit", "RuleSemantics", "StreamReturn",
+  "HostRuntime", "HostStore", "HostSource", "HostLogic", "HostProvision", "HostDevice", "HostSpec", "HostRelation", "HostRounds",
+  "HostAnswer", "HostIssue", "HostSite", "HostControl", "HostRelease", "HostFiles", "HostHandoff", "HostTake",
+  "HostOpen", "HostSuccessor", "HostRotate", "HostSteady", "HostConstruct", "HostHistory", "HostBase", "HostClaims", "HostChance",
+  "HostGame", "JournalGame", "Dispatcher", "Online", "Six", "Launch", "Registry", "Fixture",
   "Audit"
 ]
 
@@ -261,6 +276,295 @@ name = "TripleBound"
 
 [[lean_lib]]
 name = "Octet"
+
+[[lean_lib]]
+name = "Refresh"
+
+[[lean_lib]]
+name = "RenewWire"
+
+[[lean_lib]]
+name = "ReserveView"
+
+[[lean_lib]]
+name = "Returns"
+
+[[lean_lib]]
+name = "Frontier"
+
+[[lean_lib]]
+name = "TransitFlow"
+
+[[lean_lib]]
+name = "Ledger"
+
+[[lean_lib]]
+name = "DualView"
+
+[[lean_lib]]
+name = "FreshOutputs"
+
+[[lean_lib]]
+name = "TransitDemo"
+
+[[lean_lib]]
+name = "DeferredAck"
+
+[[lean_lib]]
+name = "LaterGuess"
+
+[[lean_lib]]
+name = "Matching"
+
+[[lean_lib]]
+name = "RoutePair"
+
+[[lean_lib]]
+name = "PostNetwork"
+
+[[lean_lib]]
+name = "JointIssue"
+
+[[lean_lib]]
+name = "JointPrivacy"
+
+[[lean_lib]]
+name = "RiskLimit"
+
+[[lean_lib]]
+name = "PostTrials"
+
+[[lean_lib]]
+name = "KeyPieces"
+
+[[lean_lib]]
+name = "SplitTapeLaw"
+
+[[lean_lib]]
+name = "LivePolicy"
+
+[[lean_lib]]
+name = "LiveBudget"
+
+[[lean_lib]]
+name = "LiveNetwork"
+
+[[lean_lib]]
+name = "LivePrivacy"
+
+[[lean_lib]]
+name = "FreshWire"
+
+[[lean_lib]]
+name = "LiveUse"
+
+[[lean_lib]]
+name = "Onward"
+
+[[lean_lib]]
+name = "OnwardNet"
+
+[[lean_lib]]
+name = "OnwardPrivacy"
+
+[[lean_lib]]
+name = "OnwardWire"
+
+[[lean_lib]]
+name = "Admission"
+
+[[lean_lib]]
+name = "CommonTrace"
+
+[[lean_lib]]
+name = "Redraw"
+
+[[lean_lib]]
+name = "Unseen"
+
+[[lean_lib]]
+name = "Epochs"
+
+[[lean_lib]]
+name = "ReserveCut"
+
+[[lean_lib]]
+name = "Escrow"
+
+[[lean_lib]]
+name = "Lifetime"
+
+[[lean_lib]]
+name = "LifetimeWire"
+
+[[lean_lib]]
+name = "ControlCost"
+
+[[lean_lib]]
+name = "MaterialCut"
+
+[[lean_lib]]
+name = "NamedReserve"
+
+[[lean_lib]]
+name = "ClosedStage"
+
+[[lean_lib]]
+name = "Combined"
+
+[[lean_lib]]
+name = "Certified"
+
+[[lean_lib]]
+name = "ControlBytes"
+
+[[lean_lib]]
+name = "StreamDraw"
+
+[[lean_lib]]
+name = "StreamSelect"
+
+[[lean_lib]]
+name = "StreamTicket"
+
+[[lean_lib]]
+name = "StreamRound"
+
+[[lean_lib]]
+name = "StreamMix"
+
+[[lean_lib]]
+name = "StreamLifetime"
+
+[[lean_lib]]
+name = "StreamBridge"
+
+[[lean_lib]]
+name = "StreamFence"
+
+[[lean_lib]]
+name = "StreamAccounting"
+
+[[lean_lib]]
+name = "StreamRules"
+
+[[lean_lib]]
+name = "StreamMachine"
+
+[[lean_lib]]
+name = "StreamPublication"
+
+[[lean_lib]]
+name = "StreamCommit"
+
+[[lean_lib]]
+name = "RuleSemantics"
+
+[[lean_lib]]
+name = "StreamReturn"
+
+[[lean_lib]]
+name = "HostRuntime"
+
+[[lean_lib]]
+name = "HostStore"
+
+[[lean_lib]]
+name = "HostSource"
+
+[[lean_lib]]
+name = "HostLogic"
+
+[[lean_lib]]
+name = "HostProvision"
+
+[[lean_lib]]
+name = "HostDevice"
+
+[[lean_lib]]
+name = "HostSpec"
+
+[[lean_lib]]
+name = "HostRelation"
+
+[[lean_lib]]
+name = "HostRounds"
+
+[[lean_lib]]
+name = "HostAnswer"
+
+[[lean_lib]]
+name = "HostIssue"
+
+[[lean_lib]]
+name = "HostSite"
+
+[[lean_lib]]
+name = "HostControl"
+
+[[lean_lib]]
+name = "HostRelease"
+
+[[lean_lib]]
+name = "HostFiles"
+
+[[lean_lib]]
+name = "HostHandoff"
+
+[[lean_lib]]
+name = "HostTake"
+
+[[lean_lib]]
+name = "HostOpen"
+
+[[lean_lib]]
+name = "HostSuccessor"
+
+[[lean_lib]]
+name = "HostRotate"
+
+[[lean_lib]]
+name = "HostSteady"
+
+[[lean_lib]]
+name = "HostConstruct"
+
+[[lean_lib]]
+name = "HostHistory"
+
+[[lean_lib]]
+name = "HostBase"
+
+[[lean_lib]]
+name = "HostClaims"
+
+[[lean_lib]]
+name = "HostChance"
+
+[[lean_lib]]
+name = "HostGame"
+
+[[lean_lib]]
+name = "JournalGame"
+
+[[lean_lib]]
+name = "Dispatcher"
+
+[[lean_lib]]
+name = "Online"
+
+[[lean_lib]]
+name = "Six"
+
+[[lean_lib]]
+name = "Launch"
+
+[[lean_lib]]
+name = "Registry"
+
+[[lean_lib]]
+name = "Fixture"
+globs = ["Fixture.*"]
 
 [[lean_lib]]
 name = "Audit"

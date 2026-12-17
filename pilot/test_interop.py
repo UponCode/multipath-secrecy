@@ -2,10 +2,10 @@
 
     python -B pilot/test_interop.py
 
-`independent/ic3.js` was written from `SPEC.md` and the vector files alone. Here the Python
+The JS peer in `independent/ic3.js` implements the wire protocol. Here the Python
 endpoint and that program exchange rounds and data frames, hand keys for another cipher to
 each other and roll a session over, in both role assignments and in the profiles
-`IC-PILOT-3`, `-4` and `-5`. Without Node.js every test is skipped.
+`IC-PILOT-3`, `-4`, `-5` and `-6`. Without Node.js every test is skipped.
 
 Another implementation is checked the same way: set `IC_PEER` to a JSON array with the command
 that starts its line protocol (SPEC.md, section 11), for example
@@ -28,7 +28,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from oem_pilot import (PILOT_3, PILOT_4, PILOT_5, Endpoint, RoundFrames, SessionClosed,
+from oem_pilot import (PILOT_3, PILOT_4, PILOT_5, PILOT_6, Endpoint, RoundFrames, SessionClosed,
                        provision, wire_id)
 
 HERE = Path(__file__).resolve().parent
@@ -92,7 +92,7 @@ class Peer:
             raise AssertionError("the program under test exited with code %d" % code)
 
 
-PILOTS = {3: PILOT_3, 4: PILOT_4, 5: PILOT_5}
+PILOTS = {3: PILOT_3, 4: PILOT_4, 5: PILOT_5, 6: PILOT_6}
 LABEL = bytes(range(0xA1, 0xA9))        # The label of the first session of a pair.
 ERROR = "error"                         # A request refused as malformed or out of place.
 
@@ -327,7 +327,7 @@ class InteropTests(unittest.TestCase):
     def test_vectors_of_the_other_profiles_match_lean(self):
         if VECTORS is None:
             self.skipTest("IC_PEER_VECTORS is not set")
-        for code in (4, 5):
+        for code in (4, 5, 6):
             with self.subTest(profile=code):
                 done = subprocess.run(VECTORS + [str(code)], stdout=subprocess.PIPE,
                                       timeout=120, check=True)
@@ -406,7 +406,7 @@ class InteropTests(unittest.TestCase):
                                            entropy=bytes(3184).hex())["frames"])
 
 
-CASES = [(code, kinds) for code in (3, 4, 5)
+CASES = [(code, kinds) for code in (3, 4, 5, 6)
          for kinds in ((Reference, Program), (Program, Reference))]
 
 
@@ -535,7 +535,7 @@ class SupplyAndRolloverTests(unittest.TestCase):
                 self.assertEqual(alice.send_data(12, bytes(profile.block)), ERROR)
                 self.assertEqual(alice.hand_over(), handed)     # The same ticket again.
                 taken = bob.take_over(handed["ticket"])
-                parts = 4 if code == 5 else 3
+                parts = 4 if code in (5, 6) else 3
                 self.assertEqual((len(taken["receipt"]), taken["new_session"]),
                                  (parts * profile.tag, label))
                 self.assertEqual(bob.session(), (label, "open"))
@@ -564,8 +564,46 @@ class SupplyAndRolloverTests(unittest.TestCase):
                 self.rounds(alice, bob, (8,), code)
                 self.assertEqual(bob.receive_data(alice.send_data(8, message)), message)
 
+    def test_incompatible_profiles_and_unknown_code(self):
+        for kind in (Reference, Program):
+            with self.subTest(receiver=kind.__name__):
+                seed = public_bytes(0, PILOT_6.seed)
+                bob = kind(self, "bob", seed, 6, LABEL)
+                for code in (4, 5):
+                    profile = PILOTS[code]
+                    other = Reference(self, "alice", seed[:profile.seed], code, LABEL)
+                    frames = other.start(8, public_bytes(10000, profile.fresh))
+                    if kind is Program:
+                        self.assertEqual(bob.receive_round(frames), ERROR)
+                    else:
+                        with self.assertRaises(ValueError):
+                            bob.receive_round(frames)
+                if kind is Program:
+                    self.assertIn("error", bob.peer.call(op="provision", role="bob",
+                                                        seed=seed.hex(), profile=246,
+                                                        mode="alice-to-bob"))
+                alice = Reference(self, "alice", seed, 6, LABEL)
+                self.rounds(alice, bob, (8,), 6)
+
+    def test_profile_code_changes_the_receipt(self):
+        # Identical synthetic raw words, labels and material in both profiles.
+        # The control code is part of the authenticated text.
+        for kinds in ((Reference, Program), (Program, Reference)):
+            with self.subTest(sender=kinds[0].__name__):
+                receipts = {}
+                for code in (5, 6):
+                    alice, bob = self.pair(kinds, code, public_bytes(0, PILOT_6.seed))
+                    offsets = iter(range(10000, 30000, 5000))
+                    self.rounds(alice, bob, range(8, 12), code,
+                                lambda size: public_bytes(next(offsets), size))
+                    receipts[code] = bob.take_over(alice.hand_over()["ticket"])["receipt"]
+                self.assertNotEqual(receipts[5], receipts[6])
+                self.assertEqual(alice.open(receipts[5], LABEL),
+                                 {"opened": False, "checks_left": 7})
+                self.assertEqual(alice.open(receipts[6], LABEL), {"opened": True})
+
     def test_same_inputs_give_the_same_ticket_and_receipt_in_both_programs(self):
-        for code in (3, 4, 5):
+        for code in (3, 4, 5, 6):
             with self.subTest(profile=code):
                 profile, runs = PILOTS[code], []
                 for kinds in ((Reference, Program), (Program, Reference)):
@@ -630,7 +668,7 @@ class SupplyAndRolloverTests(unittest.TestCase):
                                  {"receipt": None, "final": True})
                 self.assertEqual((bob.keys(), bob.session()), ([8, 10], (LABEL, "open")))
                 self.assertEqual(alice.hand_over_again(), {"ticket": None})  # No key left.
-                size = (4 if code == 5 else 3) * profile.tag
+                size = (4 if code in (5, 6) else 3) * profile.tag
                 for left in range(7, -1, -1):
                     self.assertEqual(alice.open(secrets.token_bytes(size), LABEL),
                                      {"opened": False, "checks_left": left})

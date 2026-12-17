@@ -5,14 +5,30 @@ over several routes and use them to send data, with information-theoretic bounds
 a computationally unbounded adversary under the assumptions of the model: the devices share a
 preloaded secret; their secret randomness is uniform, independent and unknown to the adversary; in
 every attempt at least one of the `m + 1` routes is not observed; and the adversary is limited to
-the moves and budgets of the game (see below). The repository contains the Lean development (81
+the moves and budgets of the game (see below). The repository contains the Lean development (234
 modules and an axiom audit, Lean 4.36.0, no Mathlib), a byte-level specification of the wire
 profiles, a reference bench in Python with a second implementation in JavaScript, and test vectors
 generated from the Lean definitions. All bounds are stated as exact inequalities between counts
 over finite lists of equiprobable outcomes; they refer to the model described in
 [SOUNDNESS.md](SOUNDNESS.md), not to the code of the bench.
 
-The strongest result about the executable reference receiver concerns a full reserve of eight
+The newest result joins the shipped controller and the games for one fixed client. The
+controller of the registered managed profile 6, translated statement by statement into Lean
+(`proofs/HostSource.lean`), is run over four epochs by a fixed sequence of 92 commands from a
+uniform 2272-byte seed and uniform random words. On every seed and tape the run finishes and
+agrees with the real side of the game `byteMachine` on every test of what an observer of one
+route sees: that route's frames, the answers and the published documents (`fixture_link`). For
+every such test, the probability that it accepts the run differs from the probability for the
+ideal side of the game by at most `2ε < 2^-121`, where
+`ε = 4 (13/2^128 + 6/2^8704 + 8/2^512)` (`fixture_bound`, `fixture_four_epochs`,
+`fixture_slack_small`). The client, its schedule of delivery, the observed route and the
+absence of storage faults are fixed. The statement is about the Lean translation and the Lean
+byte functions, not about CPython or SQLite, and the bound compares two experiments; it is not
+the probability that a device or a key is compromised. The proofs are in `proofs/Fixture/`;
+[SOUNDNESS §3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client) states the result and its
+scope.
+
+One result about the executable reference receiver concerns a full reserve of eight
 root sendings (`Octet.pilot3_eight`). Assume one secret uniform hash key and eight independent
 uniform 64-bit root masks, values and an order of sendings fixed before the draw, and a strategy
 that adapts at seven points to every earlier root report, refusal reasons and accepted material
@@ -20,6 +36,11 @@ included. Then the probability that some root accepts anything before its tag is
 anything other than Alice's exact result, is at most `2^-61`. This holds for `IC-PILOT-3` at
 every fixed check limit and in both counting modes, against a computationally unbounded
 adversary. It says nothing about child rounds, secrecy, availability or whole sessions.
+
+For a two-route evaluation with 128-bit fields, see [IC Core](pilot/CORE.md). The
+[online source game](SOUNDNESS.md#321-sequential-renewal-delayed-confirmations-and-online-key-material)
+allows later steps to depend on accepted material. It has stricter scheduling assumptions
+than the root-stream result above. The batch interface runs on disposable local stores.
 
 ## Result at a glance
 
@@ -63,6 +84,14 @@ namespace `Retry.<Module>`.
 | `Boundaries.many`, `ThreeRoots.pilot3_three`, `ThreeRoots.safe`, `ThreeRoots.pilot3_flights_three` | Two results. For any finite number of points of adaptation, each choosing new bytes from its own memory, the bytes so far and all decision rows (states included), the acceptances under all names in order at a tighter limit are a prefix of those at a larger one, for one strategy, counting mode and starting state, even when the continuations differ (`many`); this compares runs and is no bound. Then three root sendings under 8, 9 and 10 with one secret uniform hash key, values fixed before the draw and two points of adaptation: the first segment depends on the tag of 8, the second on the tags of 8 and 9 and the report on the first segment, the third on the three tags, that report and the report on the first two segments. The event: at 8, 9 or 10 an acceptance other than Alice's result over the whole input; at 9 any acceptance on the first segment; at 10 any acceptance on the first two; any acceptance at 11 to 15. It is at most `8 / 2^64` for every fixed check limit, counting mode and starting counter: each sent root costs one term (a blind guess when its set came before its tag, a forgery otherwise) and each other root one guess. `pilot3_flights_three` applies it to three flights whose later segments may pass frames of the earlier sendings (`three_inputs`). Up to eight sendings in any fixed order: next row. A value chosen after a report, child names, secrecy, availability, delivery of confirmations and whole sessions are outside. | `8 / 2^64` (this event, three sendings, any fixed limit) |
 | `Octet.pilot3_eight`, `Octet.pilot3_schedule`, `Octet.all_prefixes`, `Octet.pilot3_network`, `Octet.three_count` | Eight root sendings with seven points of adaptation. Alice sends under the roots of an order fixed before the draw, each root at most once, with values fixed before the draw; one secret uniform hash key and the eight root masks are drawn independently and uniformly. Stage `n` releases the tag of the `n`-th root of the order, and the strategy appends any envelopes chosen from the released tags, the input so far and every earlier report (each root decision with the reason of a refusal, the accepted material and the confirmation frame, from an empty buffer at the limit of the run). A slot without a root adds a point of adaptation and releases nothing; a root missing from the order is never released. The event: some root accepts anything on the input made before the release of its tag, or anything other than exactly Alice's result over the whole input; any acceptance under a missing root counts. It is at most `8 / 2^64 = 2^-61` for every schedule and every fixed check limit, counting mode and starting counter: each root costs one term (a blind guess when its set came before its tag, a forgery otherwise), no root is charged twice, and a tag not yet released changes nothing before its release (`no_lookahead`). For the same strategy, no event without a limit is equivalent to safety at every fixed limit, every boundary and every prefix of the input (`all_prefixes`). The experiment of the previous row is the order 8, 9, 10, with an equal count (`three_count`); `pilot3_network` applies the bound to flights whose later stages may pass frames of any released sending. Values or an order chosen after a report, a limit changed within a run, child decisions and child names, secrecy, availability, delivery of confirmations and whole sessions are outside. | `8 / 2^64` (this event, eight sendings in any fixed order, any fixed limit) |
 
+The newest result has its own scale and is not of the `2^(w+1)` form above (names relative to
+`Retry.Renewal.Onward.Lifetime.Transition.Stream.Host.Dispatch`):
+
+| Theorem | Meaning in plain words | Bound |
+| --- | --- | --- |
+| `fixture_all`, `fixture_link` | Four epochs of the translated controller under the fixed client of `Online.lean`: for every key and random tape, `check` passes at every epoch boundary (no refused round, no alarm), the run finishes, every test of the network log of route `false` has the value of the real side of `byteMachine`, and the issued identifiers are distinct. | pointwise equality, no bound |
+| `fixture_bound`, `fixture_four_epochs`, `fixture_slack_small` | The same client: the probability that a test accepts the network log of the controller and the probability for the ideal side of `byteMachine`, over a uniform seed and tape. Two proofs, through `four_epochs` and through `online_privacy`. | `H ≤ I + ε`, `I ≤ H + 2ε`, `2ε < 2^-121` |
+
 `γ` is the coefficient of the added term `γ/2^(w+1)` for a receipt named before its issue; it
 satisfies `2·a·2^(w+1) ≤ γ·2^κ`, where `a` bounds the number of guesses and the receipt mask has
 `κ` bits (`γ = 1` for `a = 8`, `κ = 192`, 64-bit tags). Each row has
@@ -89,8 +118,16 @@ the adversary without saying so in a hypothesis.
 
 ## What is not claimed
 
-No statement about the Python or JavaScript programs follows from the proofs: they are tied to
-the model by test vectors and tests only. The Lean reference receiver is proved to compute the
+There is no whole-program proof for Python or JavaScript. The four-epoch result of
+[SOUNDNESS §3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client) is about the Lean translation
+of the controller with the Lean byte functions, for one fixed client without storage faults; it
+does not cover other clients, an adversary that controls delivery, restarts or more epochs, and
+that CPython, SQLite and the operating system behave as the translation assumes is the trust base
+of section 3.27. The build checks six
+Python expressions and the statement sequence of Controller.release against
+[restricted semantics](pilot/CONFORMANCE.md). The release proof assumes contracts
+for its callees and covers decoded slot IDs and the site projection. The Lean
+reference receiver is proved to compute the
 frame parsing, the assembly and the local decision of the model; its durable writes are not.
 For an adversary that acts on envelopes without changing a header it has not read and without
 overwriting part of an unread share, the receiver's first decision on the name of an attempt
@@ -140,8 +177,23 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 
 | Path | Content |
 | --- | --- |
-| `proofs/` | The Lean development: 81 modules and `Audit.lean`. Each module header states what is proved, the model or assumptions, and what is not here. |
+| `proofs/` | The Lean development includes 234 modules and `Audit.lean`. See SOUNDNESS for assumptions and scope. |
 | `proofs/Audit.lean` | Axiom audit over all project declarations. |
+| `proofs/Refresh.lean` through `proofs/SplitTapeLaw.lean` | Sequential renewal, delayed first confirmations and terminal key issue. See SOUNDNESS section 3.21. |
+| `proofs/LivePolicy.lean` through `proofs/LiveUse.lean` | Online feedback, real and randomized source games, two-route sampling and the grant example. |
+| `proofs/Onward.lean` through `proofs/OnwardWire.lean` | The game continued after a missing receiver mask: unsolicited checks, `noMask` answers, online replacement and honest sampling. See SOUNDNESS section 3.22. |
+| `proofs/Admission.lean`, `CommonTrace.lean`, `Redraw.lean` | The pool checks in the reference game, agreement on shared byte traces, and a direct fresh-block experiment with feedback. See [SOUNDNESS §3.23](SOUNDNESS.md#323-direct-replacement-and-shared-traces). |
+| `proofs/LifetimeWire.lean` and its imports | Profile 6, permanent losses and any finite number of sessions with three private opening slots and a synchronized handoff. [Scope and bound](SOUNDNESS.md#324-lost-slots-and-rotation). |
+| `proofs/Certified.lean`, `ControlBytes.lean` and their imports | [Named reserve and single-carrier transition](SOUNDNESS.md#325-control-sessions-with-documents). The bound excludes application grants and the terminal application session. |
+| `proofs/StreamLifetime.lean`, `StreamBridge.lean`, `StreamFence.lean` and their imports | [Streaming issuance and rotation](SOUNDNESS.md#326-streaming-issuance-and-rotation) in one model including the last epoch. [Trusted local request interface](pilot/STREAM.md). No network grants. |
+| `pilot/lifetime.py` | Integer planning for this model. See [the optional reserved mode](pilot/CORE.md#rotation-first-evaluation). |
+| `pilot/core.py`, `pilot/benchmark_core.py` | Dedicated batch interface, local sizing, rotation and measurement. |
+| `proofs/HostRuntime.lean` through `proofs/HostClaims.lean`, `proofs/HostSource.lean` | The shipped controller against a specification of the pair: the translated source, the fault model of the storage, and `every_history` with its consequences. See [SOUNDNESS §3.27](SOUNDNESS.md#327-the-program-of-the-controller-against-the-specification). |
+| `proofs/HostChance.lean` | One fixed causal participant of the environment, every run under it an admissible execution, and the premises that are still missing between that run and the probabilistic experiment for a general participant. |
+| `proofs/HostGame.lean` through `proofs/Registry.lean` (`HostGame`, `JournalGame`, `Dispatcher`, `Online`, `Six`, `Launch`, `Registry`) | The byte-level game `byteMachine`, executions of the translated controller under a dispatcher that observes one route, the host score, `online_privacy`, `check`, `to_experiment`, `four_epochs` and the fixed client. [SOUNDNESS §3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client). |
+| `proofs/Fixture.lean`, `proofs/Fixture/` | The proofs for the fixed client: one step lemma per command of the four epochs, the game side, the simulation, `fixture_all`, `fixture_bound`, `fixture_four_epochs`, `fixture_link`, the numbers of the bound (`Fixture/Numbers.lean`) and their exact statements (`Fixture/Status.lean`). The step lemma files were produced mechanically; Lean checks every proof. |
+| `scripts/host_ast.py`, `scripts/host_table.py`, `scripts/host_lifecycle.py` | The translator from the Python syntax tree to `proofs/HostSource.lean`, the hand-written meanings of the leaves and the locked texts. |
+| `pilot/HostRun.lean`, `pilot/check_host.py` | The translated controller executed with the profile-6 byte functions, beside the Python controller on the same scripts. |
 | `proofs/Attempt.lean` | The first attempts of a session against a plan of the game: the place and the name kept apart, the branch on a full set of frames computed from what the adversary reads, Bob's masks on both sides for the first attempts. |
 | `proofs/Stray.lean` | One window of the adversary's own frames before the first decision on the target attempt: the name of the first window from what the adversary reads, the game's own sending at the window's place or no step, Bob's masks on both sides, the stop of the game when the receiver accepts. |
 | `proofs/Trace.lean` | The windows of the reference receiver as a scan of the parsed frames, for any number of windows: kept frames, consumed and remaining inputs, the names and foreign sets computable from what the adversary sent, the windows before the decision on the target. |
@@ -158,7 +210,7 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 | `proofs/Octet.lean` | The bound `8 / 2^64` for up to eight root sendings in any fixed order with seven points of adaptation: tags released by stage, reports simulated from the released tags, one term per root, the masks of the other roots replaced by their tags, every fixed limit and every prefix, the three-sending experiment as a case, and flights that may pass earlier frames at any later stage. |
 | `proofs/Landing.lean` | The receiver and the local computation of the step `land`: the adversary at the level of envelopes, the edits chosen from what it reads, the stream of windows the bench runs. |
 | `proofs/Receiver.lean` | The executable reference receiver and the proofs of what it computes, from envelope bytes to Bob's decision. |
-| `pilot/SPEC.md` | Byte-level device specification of `IC-PILOT-3` and of the profiles `IC-PILOT-4` (two routes) and `IC-PILOT-5` (128-bit tags). |
+| `pilot/SPEC.md` | Byte-level device specification of `IC-PILOT-3` and of the profiles `IC-PILOT-4` (two routes) and `IC-PILOT-5` (128-bit tags), plus `IC-PILOT-6` (both). |
 | `pilot/TRANSITIONS.md` | Every step of the game and every device action, classified as theorem, engineering rule with a test, or open. |
 | `pilot/README.md` | How to run the bench; scenarios and measurements, including the yield of a key reserve by batch size and the wire volume without status frames. |
 | `pilot/oem_pilot.py`, `pilot/link.py` | Reference endpoint and the two-process bench over three transports. |
@@ -186,18 +238,28 @@ bash scripts/check.sh # the full check
 `propext`, `Classical.choice`, `Quot.sound`, so that `sorry` (as `sorryAx`) and `native_decide`
 (as `Lean.ofReduceBool`) are rejected as well; an
 independent re-check of every public theorem and its dependencies by the nanoda kernel, using
-`leanexport` and `nanoda_bin` from the toolchain's `bin` directory; the comparison of the bytes
+`leanexport` and `nanoda_bin` from the toolchain's `bin` directory (the script fails if one of the
+main results of [section 3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client) is missing from
+the exported names); the comparison of the bytes
 generated by Lean with the stored vectors and with the Python code; the two-process scenarios;
 the reference receiver against the Python receiver on the same envelopes (decisions,
-confirmation frames, counter, names of masks and of partial sets; not the values of masks).
+confirmation frames, counter, names of masks and of partial sets; not the values of masks), followed by whole-batch API tests.
 To run the reference
 receiver alone: `lake env lean --run pilot/Receiver.lean CASES.json` (the input format is in
 the header of `pilot/Receiver.lean`).
 
+On hosts without Bash, run `python -B scripts/check.py` for the same build, axiom audit,
+independent checker, reference vectors and test suites.
+
 The check counts only with exit code 0. Exit code 2 means that `nanoda_bin` was not found: the
-independent re-check was skipped and the check is incomplete. In the last complete run the axiom
-audit covered 12 413 declarations, nanoda re-checked 4 411 of 4 411 public theorems, and the bench
-passed 127 endpoint and vector tests, 60 two-process tests and 25 reference-receiver tests.
+independent re-check was skipped and the check is incomplete. The audit and
+independent theorem counts are printed by the check. The bench includes 144 endpoint and
+vector tests, 62 two-process tests, 26 reference-receiver tests, 15 whole-batch tests,
+7 lifetime tests, 10 document and chain tests, 13 streaming tests, 11
+management tests, 11 epoch tests and 19 publication tests. The build checks [generated decisions
+and projected executions](pilot/CONFORMANCE.md) against Lean. For new isolated evaluations use [marker 4 with the local
+controller](pilot/CONTROLLER.md). Marker 3 remains a legacy experiment.
+Run the extended differential schedules separately as described there.
 
 ## Status
 

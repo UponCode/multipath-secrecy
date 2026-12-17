@@ -5,7 +5,7 @@ not establish. It is written for a reader who wants to check each claim against 
 Theorem names are given as `Module.theorem`, where `Module` is the file `proofs/Module.lean`.
 Most modules declare their contents in the namespace `Retry.<Module>` (for example the full name
 of `Carry.pilot3_carry` is `Retry.Carry.pilot3_carry`); `Multipath`, `Necessity` and `Toeplitz`
-use their own names as namespaces. Every module header has the sections "What is proved", an
+use their own names as namespaces. Many module headers have the sections "What is proved", an
 account of the model or assumptions, and "What is not here"; where this document and a module
 header differ, the header and the Lean statement are authoritative.
 
@@ -17,11 +17,12 @@ What is checked is that each stated theorem follows from the definitions. The ch
 four parts, all run by `bash scripts/check.sh`.
 
 1. The Lean 4.36.0 kernel accepts every module, built with `warningAsError = true`.
-2. The audit in `proofs/Audit.lean` collects, for every declaration of the 65 project modules
+2. The audit in `proofs/Audit.lean` collects, for every declaration of the 234 project modules
    (auxiliary declarations included), the axioms it depends on, and fails if any is outside
    `propext`, `Classical.choice`, `Quot.sound`. An unfinished proof appears as `sorryAx` and
    `native_decide` as `Lean.ofReduceBool`, so both are rejected; so is any custom `axiom`. The
-   module list of the audit is the same as in `lakefile.toml`.
+   module list of the audit is the same as in `lakefile.toml`, where the folder `proofs/Fixture/`
+   is one library.
 3. Every public theorem of those modules is exported with all its dependencies by `leanexport`
    and re-checked by the independent kernel `nanoda`, with the same three axioms permitted and
    any other axiom a hard error. The names are passed in chunks; the script compares the number
@@ -31,8 +32,10 @@ four parts, all run by `bash scripts/check.sh`.
    check is incomplete.
 4. Bench steps (section 6), which do not bear on the proofs.
 
-In the last complete run the axiom audit covered 10 643 declarations and nanoda re-checked
-3 695 of 3 695 public theorems.
+In the last complete run the axiom audit covered 22 989 declarations and nanoda re-checked
+7 728 of 7 728 public theorems. The script also fails if one of the main results of section 3.28
+(`fixture_all`, `fixture_bound`, `fixture_four_epochs`, `fixture_link`, `fixture_slack_small`) is
+missing from the exported names.
 
 The trusted base is therefore: the Lean kernel or, independently, the nanoda kernel; the three
 axioms above; the Lean elaborator only insofar as it produced the terms that the kernels check;
@@ -135,7 +138,7 @@ world 1 by at most `β / 2^(w+1)`. The number of all variants is itself a theore
 `N` bounds the count of each game at each secret.
 
 The profile `IC-PILOT-3` has 1024-byte blocks and 64-bit tags, masks and confirmation strings
-(`w + 1 = 64`); `IC-PILOT-4` is the same with two routes; `IC-PILOT-5` has 128-bit tags. Theorems
+(`w + 1 = 64`); `IC-PILOT-4` is the same with two routes; `IC-PILOT-5` and `IC-PILOT-6` have 128-bit tags. Theorems
 named `pilot3_…` are the instances with `s = 1023`, `w = 63`, and only they have `2^64` in the
 statement.
 
@@ -1159,6 +1162,637 @@ does not carry over to child rounds as it stands. The bound is a sum and is not 
 The bench runs six eight-segment experiments at the limits 0, 3, 6 and none in both modes (section
 6).
 
+### 3.21 Sequential renewal, delayed confirmations and online key material
+
+These are separate games from the eight-root stream in section 3.20. The namespaces are
+`Retry.Renewal`, `Retry.Renewal.Post` and `Retry.Renewal.Live`. The source of each bound is
+the corresponding Lean definition of the experiment. Conditions from different games cannot
+be freely combined.
+
+**Experiment.** Start with eight independent uniform masks named 8 through 15, an independent
+uniform key for the round hash, a fixed eight-byte label, an empty buffer and a fixed initial
+counter c. Each step has an independent uniform raw word. The counter is a parameter of a
+fresh experiment. It does not import a database checkpoint. A finite horizon r counts attempted
+steps of this game. Let q be r without a check cap and min(r, max(0, L − c)) with receiver
+cap L. Here q counts possible *receiver checks*, unlike the confirmation index in section 3.2.
+
+- `Refresh`, `RenewWire`, `ReserveView`, `Returns`, `Frontier` and `TransitFlow` develop the
+  transition, refreshed reserve and byte-level correspondence. `Ledger`, `DualView`,
+  `FreshOutputs`, `TransitDemo` and `DeferredAck` supply distribution results, examples and
+  delayed availability of children. These earlier games have different feedback and action sets.
+- In `PostNetwork` the sender can use a child after the first candidate for its parent has
+  matched. Later candidates for that wait have no effect, including after an incorrect first
+  candidate. A candidate can depend on subsequent observations. The probability accounting
+  charges even a successful guess that the schedule never exploits. `LaterGuess` fixes the
+  suffix of the ideal book when counting a guess against a rejected word. `Matching` combines
+  that charge with the receiver discrepancy. An unsolicited check may target any live receiver
+  name, including one unavailable at the sender after loss or delay of a confirmation.
+- `RoutePair.segment_exact` (declaration `Post.segment_exact`) runs the receiver window on a
+  public prefix that completes no name, followed by a final frame completing the selected
+  name. The hidden share can be shifted as a whole or replaced as a whole. The claimed tag
+  can be chosen. An unsolicited set uses a fixed final value, with no hidden input. The
+  adversary may see the full masked tag for a sender slot. This is a conservative observation
+  in the game. The book also contains dummy entries for the count over unsolicited checks.
+- The name must be live at the receiver, within wire range and enabled for this action. An
+  invalid choice or exhausted budget ends the experiment. `Post.orphan_denied` and
+  `Post.orphan_detected` in `PostTrials` cover a receiver-only child. Even a rejected check can destroy availability.
+  `Live.missing_then` gives the local missing-mask state and counter to any continuation.
+  The probabilistic experiment of this section still stops there. Section 3.22 continues it.
+  Both the general endpoint and the dedicated batch interface now treat a complete set
+  without a receiver mask as an ordinary counted refusal.
+
+**What the observer sees.** `Post.real` in `JointIssue` runs byte windows. Its output contains
+the receiver book with ACKs and accepted chunks, Alice's credits by sending slot, and the
+remaining receiver masks. The final test can also use the round hash key. Alice's private
+workspace and remaining masks are excluded. `Post.agreement` gives the direction from an
+Alice credit to an equal Bob entry at that slot outside the error event. A lost ACK can leave
+only Bob with the block. This does not imply that any application received a key.
+
+**Bounds.** For tag width t and raw width D, the normalized error bound is
+`e = 2q / 2^t + q / 2^D`. A bad result includes acceptance of an unsolicited set or deviation
+of Alice's credits from the receiver book and first-candidate rule. `Post.network_auth` and
+`Post.network_replace` in `RiskLimit` give e for this error and 2e for the difference of
+test probabilities in either direction. Replacement uses the same fresh block for matching
+copies. In this game the strategy sees ACKs or refusals and public tags during the run.
+The blocks are observed by the terminal test. `KeyPieces` gives the uniform cut into 32
+ordered 256-bit keys from 1024 bytes without the trailing tag pad. It does not implement a grant.
+
+**Online variant.** In `LivePolicy`, `LiveBudget`, `LiveNetwork` and `LivePrivacy` the next
+choice may use the entire current receiver entry, including the accepted block. The current
+ballot can use the current ACK and previous entries. Later ballots can use the current block.
+`Live.steerNet` applies the offset before selecting the next move and `Live.exhibit` applies
+the same offset to both copies in that slot. `Live.Ideal.uniform` is an exact identity for
+each fixed offset schedule in the ideal game. `Live.online` averages over an independent tape
+of uniform XOR offsets, one per slot, and `Live.fresh_step` gives the uniform law for a fixed
+accepted block. `Live.changes_future` checks a case where this changes the next name.
+
+For profile 6, `Live.wide_auth` bounds error by e and `Live.wide_online` bounds distinguishing
+advantage by 2e in this adaptive source experiment. Here t = 128 and D = 8704. For q = 2^20,
+e = 2^-107 + 2^-8684. This compares the source with a randomized source. It does not promise
+that a block deliberately exposed to an observer remains unknown to that observer.
+
+**Fresh draws.** `Post.fresh_layout` in `SplitTapeLaw` splits a
+uniform 2192-byte word into 1088 and 1104 bytes. `FreshWire` applies this identity to the
+actual joint counts via `Live.sampled_eq`. The plan and the test can depend on all sharing
+coins. `Live.send_bytes` identifies the two encoded envelopes of an honest send, using the
+first route's independent value and tag shares and the second route's XOR complements.
+`Live.sender_contract` instantiates the bounds for `launch` of a schedule of such sends.
+This assumes fresh independent inputs. Hardware randomness and equivalence of generators
+are outside the proof.
+
+**Grant example.** `LiveUse` uses roots 8 and 9, immediate forwarding of their ACKs and separate
+payload and carrier blocks. `Live.grant_feedback` lets the rest of the plan depend on the
+32 keys and a sealed control packet. `Live.grant_roundtrip` checks count and honest opening.
+It does not prove correctness of the grant text, application binding or a database release.
+
+**Limits.** No bound here covers arbitrary separate inputs across concurrent sends, partial
+rewriting of hidden shares, cross-name reassignment, recovery after missing masks beyond
+section 3.22,
+the sender's own answer limit, grant tampering in this adapter, crash recovery, rollback,
+automatic composition over rotations, the consuming cipher or a deployed network.
+See [the batch contract](pilot/CORE.md) for the more restrictive local evaluation API.
+
+### 3.22 Continuation after a missing receiver mask
+
+`Onward`, `OnwardNet`, `OnwardPrivacy` and `OnwardWire` (namespace `Retry.Renewal.Onward`)
+define a separate game. It does not weaken or replace section 3.21.
+
+**State.** The receiver keeps its actual `State`. A second pool holds masks that the receiver
+spent on an unsolicited check while the sender may still use them. Both pools start from the
+eight independent uniform roots, the second one empty. The key of the round hash and every
+fresh word are independent and uniform. Counting is strict.
+
+**Steps.** Every step is one receiver check of a complete set and costs one unit of the
+receiver budget `q = min(r, max(0, L - c))`.
+- A sending step uses a name that the sender never sent before and that is a root or a child
+  of a parent whose first candidate matched (`ogate`). The plan sees the masked tag. If the
+  receiver holds the name, the step is the earlier check. Otherwise the receiver answers
+  `noMask` (`Onward.stalled`): the counter advances, nothing else changes, and the sender's
+  mask leaves the second pool.
+- An unsolicited step carries a fixed set without hidden input and shows the zero tag. If the
+  receiver holds the name, the reference refuses and the mask moves to the second pool. The
+  actual acceptance of such a set is an error. Its cost is counted over the uniform mask
+  (`Onward.forge_once`), not over the hash key. Otherwise the receiver answers `noMask`.
+- One first candidate per sent name, chosen at any later time, as in section 3.21. A candidate
+  matching a refused or unanswered sending slot is an error (`Onward.late`).
+`Onward.run` uses the second pool to check whether a step is admissible. Section 3.23
+proves that these multiplicity checks can be dropped from the reference experiment.
+
+**Coupling.** `Onward.run_eq` shows that, outside the error event, the actual byte run
+(`Receiver.window` on every check, the sender's store and private log) produces the reference
+book and receiver reserve, also across `noMask` answers and unsolicited checks.
+`Onward.pay_net` and `Onward.coupled` add the sender's credits.
+
+**Bounds.** With tag width `t` and raw width `D`:
+- `Onward.frame`, `Onward.late`, `Onward.onward_limit`: the error event has probability at most
+  `2q/2^t + q/2^D` for any finite plan.
+- `Onward.wide_net`: profile 6 (`t = 128`, `D = 8704`), an accepted unsolicited set or a
+  sender credit that differs from the receiver book and first candidate. For `q = 2^20` the
+  bound is `2^-107 + 2^-8684`.
+- `Onward.Ideal.uniform`, `Onward.wide_online`: blocks shown to the plan before its next
+  choice and to the final test are replaced by blocks shifted with an independent uniform
+  offset per slot, the same offset for both copies. The difference of test probabilities is at
+  most twice the bound above, in either direction. `Onward.zero_tape` shows that the zero
+  offset tape gives the original plan and view.
+- `Onward.sender_contract`: the same two bounds for honest sends with the actual split of a
+  uniform 2192-byte draw into the round word and the first route's shares.
+
+**Examples.** `Onward.resumed` runs a refused unsolicited set under root 8, the sender's own 8
+answered by `noMask`, and an accepted root 9 with both children held. `Onward.forged_flagged`
+forces an accepted unsolicited set on a degenerate hash and the event flags it.
+`Onward.capped` stops at the counter limit.
+
+**Limits.** Strict counting only. A sending that the receiver never processes, several hidden
+words in flight, partial rewriting, cross-name reassignment and loose counting are outside this
+game. The sender's remaining reserve is excluded from the final view. An unsolicited check
+can still spend a mask. The sender learns only that no ACK came. Availability is outside
+the guarantee.
+
+### 3.23 Direct replacement and shared traces
+
+All names below are relative to `Retry.Renewal.Onward`. The assumptions and limits of
+section 3.22 apply to the probability bounds.
+
+**Explicit replacement.** In `Redraw.lean`, `Direct.experiment` draws one independent uniform
+block per step. With replacement enabled it substitutes that draw for the accepted payload
+before the plan chooses its next move. It also substitutes the same draw for each present
+copy in the final view. Tags, confirmations and absence of a copy are preserved. The
+experiment uses the same tape length even when a draw goes unused. `Direct.feedback`
+checks that the first draw can change which root the next step uses.
+
+For the reference process `Direct.trial_eq` fixes the initial state, hash and protocol
+randomness and sums over the replacement tape. At each step the XOR translation of a
+uniform draw has the same counts as a fresh draw. Induction applies to the continuation
+selected with that value. `Direct.direct_shift` lifts this equality to the reference
+network and both copies. `Direct.exact_reference` gives equality of reference test counts
+with replacement on or off.
+
+Each real experiment costs at most one error bound in comparison with its own reference.
+`Direct.wide_direct` therefore bounds the difference between the real source and direct
+replacement by `2ε` in either direction. `Direct.sender_direct` uses the honest 2192-byte
+layout. These are bounds on the source game. The two replacement methods need not agree
+on faulty views. For instance, a shared offset preserves a difference between two unequal
+copies while a fresh assignment removes it (`Direct.unequal_copies`).
+
+**Common domain.** In `CommonTrace.lean`, `Bridge.earlier` maps the same adaptive moves to
+section 3.21. `Bridge.shared` evaluates a path condition on the earlier byte machine.
+Before the check limit, the requested name must occur once at the receiver and must not
+have been probed earlier. Each sender name must be fresh. `Bridge.real_common` gives
+equality of the resulting views after replacing the earlier machine's synthetic tag at
+unsolicited steps by the public zero. Credits and the final receiver reserve are unchanged.
+`Bridge.verdict_common` equates the two error predicates. For sender-only paths
+`Bridge.sends_equal` needs no projection. The kernel examples `Bridge.projection_needed`
+and `Bridge.excludes_stale` show why raw equality and unconditional equivalence would
+overstate the result. This comparison does not condition a probability bound on a path.
+
+**Admission.** In `Admission.lean`, an invariant on the union of the two reference pools
+retains each unused root and each unused child of a recorded successful send. A probe
+can move a mask between pools. A send consumes its parent. A funded parent must have a
+successful entry. `Admission.reference_unfiltered` removes the union multiplicity tests
+for every reference plan compiled from a network starting at the eight roots.
+`Admission.actual_unfiltered` compares the real view with this reference outside the
+error event. The sender gate, wire range and receiver budget still apply.
+
+### 3.24 Lost slots and rotation
+
+Names in this section are relative to `Retry.Renewal.Onward.Lifetime`.
+The experiment in `LifetimeWire.lean` includes a separate tape for permanently lost
+transmissions. The processed tape follows sections 3.22 and 3.23 with strict counting,
+profile 6, an initially uniform round hash key and eight independent uniform masks.
+The processed plan has `r+3` slots. Let q be the smaller of that depth and the check
+limit, or the full depth without a limit. Let l be the number of missing slots.
+Fix both sizes and the configuration before the run. Coins are independent across slots
+and sessions. A public controller may adapt subsequent sessions using its state.
+
+**Two results.** For any finite horizon n the following bound applies to each result.
+
+```
+n * ((2*q + l) / 2^128 + q / 2^8704)
+```
+
+- `lifetime_failure` bounds a true halt with the terminal test set to false. A discrepancy
+  in the processed book or credits (`broken`), or a correct candidate for a lost slot,
+  causes a true halt. Insufficient rotation credits cause a false halt if no error occurred.
+- `lifetime_wire` bounds the difference in acceptance probabilities, in either direction,
+  between this stopped experiment with an arbitrary final Boolean test of the controller
+  and its directly redrawn **reference** experiment. Both sides use the derived seed.
+  The reference supplies an independent uniform draw at each slot, using it for each
+  present copy. This comparison differs from comparing two real games in section 3.23.
+
+**What may be lost.** The missing slots have no receiver transition. They never complete,
+even later. There is at most one final matching-name candidate per slot. It may depend on
+the processed view, hash key and all exposed shares. Missing slots cannot fund children.
+Treat a send that Bob processed but whose ACK disappeared as a processed slot instead.
+For each missing draw the visible body is a fresh 1104-byte share XOR a shift chosen
+before seeing that share. Zero gives the first route. The word and masked tag concatenated
+give the complementary shift (`other_body`). The shift may use the entire hidden tape and
+previous observations. `lens_uniform` and `wire_sum` remove these shifts and split the
+2192-byte inputs. The plan can depend even on the exposed sharing coins in advance.
+`lost_bound` then charges l/2^128 for guesses, including when no receiver check was spent.
+`Session.point` uses the existing fault event once for both agreement and replacement.
+
+This is a separate-slot abstraction. The controller must account for sender names already
+spent on losses, never send again under them and never use their children. No equivalence
+to erasing arbitrary network events or to a live Python scheduler is claimed. In particular
+a partially retained frame later used in a completed set cannot be declared lost.
+Neither the hidden route nor the complete masked tag of a missing slot may be revealed.
+Use a fixed allowance with unused slots padded by independent inputs and no candidate.
+Do not condition the bound on observed losses or on a successful transition.
+
+**Handoff.** The first three processed slots are reserved. `blind` hides their block
+values from the online continuation while retaining replies and presence. `hand` drops
+the first three book and credit entries from the view passed to the next controller.
+It may otherwise see the remaining view, including the final receiver pool and old round
+hash key. Only three present sender credits allow continuation. `same_seed` identifies
+the corresponding receiver entries outside the error event. From three 1024-byte
+payloads in slot order, skip 1040 bytes, take 1104 for the round key and 128 for the roots.
+`uniform_cut` and `reseed` prove exact refresh in the reference. `Chain.lifetime` uses
+that identity at each induction step, including early halts. No independence of real
+successive seeds is assumed.
+
+The handoff is private, synchronized and atomic in this game. The result excludes the
+data key, grant and ticket channels, receipt checks, label binding, peer coordination,
+persistence, entropy generation, late delivery of missing frames, overlapping attempts
+and availability. Use [CORE.md](pilot/CORE.md#rotation-first-evaluation) for the narrower
+implementation exercise. The proof covers neither its code nor general reserve selection.
+
+### 3.25 Control sessions with documents
+
+Names here are relative to `Retry.Renewal.Onward.Lifetime.Transition`. The following
+experiment has a different interface from section 3.24. It models **control-only**
+sessions with a single designated ticket carrier per session. The state passed to the
+next session now includes the data hash key. The controller does not see block values.
+The application must keep grants, application traffic and other uses of this data key
+out of the transition. This restriction is essential to the proof.
+
+For n such sessions, `lifetime_documents` bounds the gap of the terminal tests in either
+direction. `lifetime_alarm` bounds a true halt with terminal test false. Both bounds are
+
+```
+n * ((2*q + l + 1) / 2^128 + q / 2^8704 + 8 / 2^512).
+```
+
+Use the same sampling, strict checking and separate permanent-loss assumptions as in
+section 3.24, with q now capped by the full processed depth r. The additional unit in
+the 128-bit term pays for a changed ticket. The last term pays for at most eight complete
+receipt guesses. These are unconditional bounds. Neither availability nor success after
+conditioning on a completed transition follows.
+
+* **Names.** `closed` replaces every block value passed to a continuation by zero,
+  preserving acceptance, replies and the visible round information. `publicView`
+  redacts both copies. A controller may choose the carrier (>10) from this view.
+  `ready` checks that the selected credited sending slots are precisely 8, 9, 10
+  and the carrier in this order. Unrelated checks can appear before or between them.
+  A refusal does not supply a block. `pick_law` reduces the selected draws to a
+  fixed number of independent blocks with a common multiplicity for every test.
+  `backed` and `Post.no_unbacked` give the matching receiver entries outside the
+  round discrepancy. No global ordering test on the receiver's first three checks
+  is needed here. Failure to obtain the four credits ends the experiment.
+* **Ticket.** The 1024-byte text is XORed with the carrier pad. Its ciphertext is
+  authenticated with the old 1040-byte Toeplitz key and the carrier's 16-byte tag pad.
+  The wire identifier is restricted externally to the one designated name. A single
+  proposed ciphertext and tag may depend on the legitimate packet. `ticket_check`
+  relates verification to equality or the charged substitution event. All passing
+  changes are counted, even if the decoder would subsequently reject the text.
+  Exact XOR universality gives the additional term 1/2^128. A lost ticket can be
+  represented by no delivery. Opening another carrier or trying a second seal is outside.
+* **Receipt.** `material` splits the three 1024-byte payloads into a 2272-byte next
+  secret, a 736-byte receipt key and four 16-byte masks. `normalize` eliminates the
+  pad and mask translations even for a digest that depends on the full next secret.
+  Before receipt disclosure the strategy chooses up to eight guesses from the ticket.
+  These follow the history of failed comparisons. `before_issue` relates them to
+  membership of the expected string. After disclosure the policy may deliver or withhold
+  the correct receipt. It can use its value to decide whether the chain continues.
+  No assertion is made here about delivery deadlines or the exact remaining retry count.
+* **Composition.** `Stage.close` pays once for the source discrepancy and missing slots.
+  `send_close` and `send_fresh` are evaluated on the redrawn reference, where
+  the old data key remains independent. `combined` and `refresh` give the hypotheses
+  of `Chain.lifetime`. The real step uses the old data key and carries the computed
+  secret forward. The ideal step requires the original packet and excludes premature
+  opening. Neither step reveals the new secret to the controller.
+* **Bytes and scope.** `configure` uses carrier 11, the profile 6 text, two supplied
+  eight-byte labels, and four 720-byte parts over the exact receipt fields and secret.
+  `documents_used` identifies the emitted fields with the arguments of the game.
+  The vector in `pilot/DocumentVectors.lean` uses these functions. Python compares
+  its own 1044-byte ticket and 64-byte receipt on the same fixed public fixture.
+  This is one byte comparison. Parsing arbitrary inputs, agreeing on the carrier,
+  provisioning, deriving the label, ruling out collisions, atomic persistence, the
+  chronology of the control channel and Python equivalence remain separate obligations.
+  In particular the game starts ticket processing at an actual offer with matching
+  credits. It does not cover a receiver taking unsolicited tickets before an offer.
+
+In the optional bounded store the receiver also remembers the largest accepted name.
+`overtaken` proves a monotonicity fact about such a counter. This neither classifies
+all timeouts as permanent nor simulates the Python filter in the probability game.
+A slot can still complete after a timeout but before a larger name is accepted.
+The final application session, ordinary grants, resealing and online feedback of
+application blocks are outside the new bound. See [the bench contract](pilot/CORE.md#bounded-control-chain).
+
+### 3.26 Streaming issuance and rotation
+
+The new experiment in `Retry.Renewal.Onward.Lifetime.Transition.Stream` allows
+immediate feedback and an actual derived handoff in the same epoch. Use the
+[stream interface](pilot/STREAM.md) with a trusted management path. The earlier
+grant protocol and the control-only chain in section 3.25 have separate bounds.
+
+For a finite horizon H, including the last application epoch, the bounds for
+`lifetime_stream` and `stream_alarm` are both
+
+```
+H * ((2*q + l + 1) / 2^128 + q / 2^8704 + 8 / 2^512).
+```
+
+The first theorem compares the terminal Boolean test in either direction with
+the direct-redraw reference. The second bounds a true halt when the terminal
+test is identically false. This is an unconditional stopped experiment. The
+reference replaces accepted material by fresh independent blocks before
+feedback. The same draw supplies the matching credit. The theorem concerns
+indistinguishability from fresh keys under use. An observer given a key can
+of course read it. It says nothing about the security of a consuming cipher.
+
+* **Sampling and observations.** Use the profile 6 layout, strict counting,
+  unread-route and edit assumptions, shared initial secret and separate
+  permanent-loss tapes of sections 3.24 and 3.25. The wire input per slot
+  contains 2192 fresh bytes. The processed depth bounds q together with the
+  check cap. Charge l separately, conservatively up to the full start cap.
+  There is a single first comparison per missing attempt. The controller sees
+  the visible trace including replies and accepted application values. Its
+  end-of-epoch observation also includes the old round hash and final receiver
+  mask pool. It never gets the control payloads or the old data hash as inputs.
+* **Adaptive separation.** `StreamDraw.shield` (file name followed by short
+  declaration name) hides payloads below 12 from each continuation. A block
+  for an application ID can change the very next step. `shuffle` exchanges
+  independent draws only on hidden steps, by induction on the adaptive tree.
+  `StreamSelect.selected` gives a common multiplicity for every test after
+  fixing the visible history. `StreamMix.compare_step` uses this identity
+  before averaging over the old data key. No independence of the schedule
+  from previously visible application keys is assumed.
+* **Agreement.** Outside the round discrepancy, `matching` identifies the
+  receiver row backing any sender credit. `StreamBridge.custody` equates the
+  normal reserve used by the machine with the selection from sender credits.
+  The receiver may hold additional unmatched values. A one-time local request
+  must refer to the same credited ID and provisioned pair. The model does not
+  authenticate this request. Network grants and data messages using the ticket
+  key are excluded throughout, including the terminal epoch.
+* **One check of carrier 11.** With credits 8, 9, 10, 11 the normal branch
+  uses the ticket and receipt from section 3.25. The alternate branch chooses
+  one packet from the visible history before seeing any offer, including when
+  Bob alone has 11. It charges every passing tag and terminates. `blind_count`
+  counts exactly one tag-mask guess in 2^128. The branches are exclusive.
+  The silent branch also terminates. A policy cannot check a packet in the
+  early branch and then continue to a normal handoff in the same experiment.
+  Failure to open a ticket ends the chain. No reseal is covered.
+  Raw marker 4 checks exact document equality, which implies a passing tag.
+  With carrier 11 but missing seed blocks at Bob, charge a check without
+  a matching eligible offer to the early branch, even for a forwarded packet.
+  This requires its pre-offer information restriction. A packet selected using
+  an offer outside that restriction is not justified by this observation.
+  The [local controller](pilot/CONTROLLER.md) rejects unrelated tickets earlier.
+* **Composition.** `Rounds.close` accounts for processed rounds and permanent
+  losses. `combined` adds the document fee. `regenerate` establishes fresh
+  next state in the reference, even for a test of the full secret and public
+  state. `machine` uses the computed 2272 bytes at the next step in the real
+  run. At a normal stop the test may use the application view before the
+  attempted handoff. On success the policy can retain ticket and receipt
+  observations for later tests. On an alarm the experiment returns true.
+  Arbitrary observations of aborted document exchanges are outside this test.
+* **Local refinements.** `ticket_iff` and `receipt_iff` characterize the Lean
+  parsers on all byte strings. `exact_ticket` equates canonical packet equality
+  to the full expected plaintext and tag test. `unique_label` uses a public
+  non-wrapping interval within one lineage. `permanent`, `stale_check` and
+  `trace_floor` concern a separate monotone admission gate with faithful
+  reopens. `receipt_cap` counts only the first eight eligible comparisons.
+  `exact_cut` proves ordered lossless 32-byte chunking. These local facts and
+  differential tests do not prove a refinement of every Python execution.
+
+* **Serial accounting.** In `StreamAccounting.lean`, a span contains one settled
+  start or background traffic. Each arrival carries its verification decision
+  and an externally supplied attribution bit. `Accounting.balance` conserves
+  the check budget, partitions starts into processed and missing, and bounds
+  the former by charged checks and the latter by starts. `cannot_return`
+  excludes later acceptance of the settled name. This projection assumes a
+  close fence, possibly redundant after success. It does not reconstruct
+  attribution, masks, credits or a strategy from packets. See the
+  [accounting rules and test coverage](pilot/CONTROLLER.md).
+
+* **Shared decisions and trace validation.** `StreamRules` proves equality
+  between six decision trees and their lowered conditional expressions.
+  `Machine.receiver_exact`, `answer_exact` and `serial_exact` (in the
+  Machine namespace) concern public name effects. `validate_iff` characterizes
+  the projected post-state checker. The build compares the emitted Python
+  source and tests actual Core histories. [Scope and trusted
+  boundary](pilot/CONFORMANCE.md). Re-delivery of a saved control send must not
+  expand the visible set of shares across transmissions. Persistent comparison
+  state requires trusted storage and at most one charged comparison per send.
+
+* **Publication.** `StreamPublication.lean` proves the registered site order,
+  refusal after revocation and supersession of an owner at a new claim.
+  Local-first retirement assumes a durable local commit. Transaction order,
+  freshness of owner IDs and fidelity of the ledger remain assumptions.
+  In the extended single-pair model, StreamCommit.transaction_no_repeat
+  proves no repeated (epoch, block name) in responses to a finite sequence
+  of serialized registry transactions. It assumes faithful atomic inserts,
+  one persistent site history and correct attribution of returned blocks.
+  StreamReturn.trace_ids and no_repeated_slot extend that result to the
+  decoded (label, name, index) slots of registered release responses.
+  The build checks the statement sequence of Controller.release. Since
+  section 3.27 the operations of that sequence also carry their Lean meaning
+  into the proofs, and release_command and witness_sat state what the sequence
+  does to the store and to the site row. The fixed reservation and the decoding
+  of a response into (label, name, index) slots remain assumptions; the decoding
+  is one of the locked texts of host_table.LOCKED.
+  This is neither a whole-program proof nor a claim that independently
+  sampled strings cannot coincide.
+
+Use a trusted controller for authenticated IDs, fences, phase changes and
+activation. It must enforce an order compatible with the processed and missing
+slots. Arbitrary concurrency, the assignment of every network history to
+those slots, mixed legacy grants, timing, the database, rollback, side channels,
+availability and conditioning on completed handoffs remain outside the claim.
+
+### 3.27 The program of the controller against the specification
+
+The sections above are about models. This one is about the program that ships:
+`pilot/controller.py` with `pilot/oem_pilot.py`, `pilot/core.py` and
+`pilot/site_ledger.py`, in the registered managed profile 6 with marker 4. The
+claim is a safety claim: for every admissible finite execution, what the program
+shows is the shown part of one history of a specification of the pair, and the
+files at the end represent the state that history reaches.
+
+* **What is compared with what.** `scripts/host_ast.py` translates 81 methods of
+  those four files, statement by statement, from the Python syntax tree into
+  `proofs/HostSource.lean`, and the build regenerates that file and compares it
+  with the source (`scripts/check_rules.py`, step 4 of `scripts/check.sh`).
+  Unknown syntax is an error, not a silent skip. Decorators and argument lists
+  are compared as well. A leaf of the translation is one SQL statement, one file
+  operation or one byte comparison; its Lean meaning is written by hand in
+  `scripts/host_table.py` and `scripts/host_lifecycle.py`. Thirty-two further
+  functions, among them the transaction wrapper, the hash class and the file
+  primitives, keep their hand-written meaning and are locked by the SHA-256 of
+  their text (`host_table.LOCKED`), with the Lean name of that meaning recorded
+  beside each one. A call from a translated method to a project function that
+  has neither a translation nor a lock nor a recorded reason stops the build
+  (`host_ast.covered`). Planted-defect runs over the proofs are what found the
+  need for that rule.
+* **Execution model.** `HostRuntime.lean` gives the monad of the translation:
+  a result (`ok`, `raised`, `died`), an environment of faults, sample bytes,
+  identifier tokens and caller choices, and a world of store files, anchors,
+  staged files, handles, the policy and the site row. Every storage operation
+  may refuse, write late, lose the process or do both. A transaction restores
+  the part it holds; losing the process clears the handles.
+* **The trust base, named.** The Python interpreter and parser, the translator
+  and the hand-written leaf meanings; SQLite (atomic commit, primary keys and
+  `total_changes`); the file operations of the operating system (a failed
+  `os.replace` did not replace); the byte functions, which appear as an
+  arbitrary structure `Crypto` of which only determinism is used; identifier
+  strings as triples; identifier tokens as naturals.
+* **What is proved.** `every_history` is the statement above, for any sample
+  bytes, token order, faults, caller behaviour and restarts. The per-command
+  statements behind it are `start_command`, `receive_command`,
+  `finish_command`, `settle_command`, `recover_command`, `release_command`,
+  `offer_command`, `rotate_command`, `open_command`, `revoke_sat`,
+  `provision_sat`, `create_sat` and `witness_sat`. Of the history itself:
+  `program_shows_once` (the identifiers of all shown batches are distinct),
+  `program_keys` (each shown batch stood whole, with equal keys in both
+  devices), `program_stays_stopped`, `shown_served` and `heirs_agree`. The
+  earlier command automaton of `StreamMachine` is a conservative restriction:
+  `old_start`, `old_receive`, `old_finish`, `old_fence`, `old_settle` map the
+  specification's steps onto it, and `old_keeps_credit` says why the extension
+  is needed rather than a translation along it.
+* **Excluded from the model.** More than one live controller of the same pair,
+  writers outside the controller, restored or cloned store files, a commit
+  reported as successful and later lost, exceptions from asynchronous signals,
+  the unregistered mode, the raw `Core` and grant interfaces,
+  `hand_over(again=True)` and the offline `recover_stream_anchor`.
+* **Not vacuous.** The claim is safety, so a program that always refused would
+  satisfy it. `pilot/check_host.py` runs the translated controller of
+  `HostSource.lean` with the profile-6 byte functions (`pilot/HostRun.lean`)
+  beside the Python controller on the same random scripts and compares every
+  result and the whole contents of the stores, the policy and the site row.
+  Step 14 of `scripts/check.sh` runs six scripts of eighty commands.
+* **The transfer to the probabilistic experiment is not finished.**
+  `HostChance.lean` states what is missing. A `Peer` is one participant of the
+  environment, fixed before any word is drawn: its only input is what the
+  program has shown so far, so it is one causal strategy for all outcomes of
+  the randomness. `peer_history` says every run under a `Peer` is an admissible
+  finite execution. `Mirror` is the remaining premise, written out as a
+  structure: one translation of a draw into the program's bytes, one event of a
+  program run, and the statement that the program's experiment and the chain of
+  `stream_alarm` agree on every key and every draw. `host_chance` proves that
+  from such an agreement the program's experiment obeys the bound of section
+  3.26 with the same constants, and nothing more. `Mirror.atRest` is the only
+  instance, at horizon zero. Section 5 lists what it would take to build one
+  that says anything about a sending step. Section 3.28 takes another route for
+  one fixed client: it compares the runs of the translated controller with the
+  game `byteMachine` directly, without `Mirror`.
+
+### 3.28 Four epochs of the fixed client
+
+Section 3.27 is a safety statement about the program; section 3.26 and the sections before it
+are statements about games. This section joins the two for one fixed client: the translated
+controller of section 3.27, run by a fixed sequence of commands, against the game `byteMachine`
+over four epochs. Names are relative to
+`Retry.Renewal.Onward.Lifetime.Transition.Stream.Host.Dispatch`. The model modules are
+`HostGame`, `JournalGame`, `Dispatcher`, `Online`, `Six`, `Launch` and `Registry`; the proofs are
+in `proofs/Fixture/`, with a proof map in `proofs/Fixture.lean`.
+
+* **The program and its randomness.** The host is the translated controller of
+  `HostSource.lean`, run by `Execution.experiment` with the byte functions of profile 6 as Lean
+  definitions (`profile6`). Before the first command it is provisioned from a 2272-byte seed
+  (`initial`, `withSeed`). Each epoch draws one random bundle from `randoms 6 0`: six 2192-byte
+  words, one for each sending, and a replacement tape for the ideal side of the game. `supply`
+  gives the host the six words only; the replacement tape never reaches it. `hostScore` counts
+  over every 2272-byte seed and every tape of four bundles. A uniform seed is a uniform key of
+  `fullKeys` (`HostGame.seedLaw`, used by `seed_and_trace`), so both sides count over the same
+  pairs of key and tape.
+* **The fixed client.** `Fixture.system` is the client `Fixture.fixed` with the slot order
+  `Fixture.slots`, the boot record `Fixture.boot` and the policy `Fixture.specimen` (strict
+  receiver with check limit 24). The client issues `Fixture.command`, 23 commands per epoch:
+  reopen; six trips of `start`, `receive` with the two frames just shown and `finish` with the
+  answer just shown, under the names 8 to 13; a local release of the keys of names 12 and 13;
+  in epochs 0 to 2 an offer, a rotation with the document just published and a close; in epoch
+  3 a revocation and two closes. After 92 results it issues nothing (`Fixture.stopped`). The
+  environment of every command names no storage fault (`Fixture.env`). The client delivers
+  every frame in order, at once and unchanged.
+* **What the observer sees.** `visibleLog false` keeps, for each trip, the frame of route
+  `false` (the first frame of the pair), the answer, and each published document. It drops the
+  frame of the other route, the released key batches, verdicts, epoch markers and every other
+  local result. A test is any Boolean function of this log.
+* **The two sides of the game.** `byteMachine` draws a key from `fullKeys` and one bundle from
+  `randoms 6 0` per epoch. Its real side (`false`) runs the byte-level epoch `byteEpoch`. The
+  ideal side (`true`) uses `Retry.Renewal.Onward.Lifetime.Transition.Stream.hybrid` from
+  `proofs/StreamMix.lean` with both switches set to `true` (section 3.26). The round uses the
+  independent replacement tape and the handoff uses the reference rule.
+
+**Results.**
+
+* `fixture_all`: for every key `k` of `fullKeys` and every tape `cs` of four bundles,
+  `check Fixture.system (initial Fixture.system k) k cs = true`. At each of the four epoch
+  boundaries the host's network log equals the log the game predicts, the game never refuses
+  the round of this client and never raises its alarm. This is the premise `ok` of
+  `four_epochs`, in the same form. The proof evaluates the 92 commands of the translated
+  controller, one step lemma per command (`Fix.e0s0` to `Fix.e3s22`), from an abstract
+  description of the process (`Fix.Desc`) with the places of later epochs kept empty
+  (`Fix.FarC`); `Fix.host_all` composes them into the four host epochs. On the game side,
+  `emit_some` shows that the round is never refused (`honest_fix`: every slot is sent and the
+  local payment list equals the one reconstructed from the book), and `emit_epoch` gives the
+  game's log of one epoch.
+* `fixture_link`: for every key and tape of the support, the host experiment finishes with a
+  trace `xs`; for every test, the real side of `byteMachine` on that key and tape returns the
+  value of the test on `visibleLog false xs`; and the identifiers of all shown batches are
+  distinct. This is `to_experiment` with its premise from `fixture_all`. The identifiers are
+  distinct; that the key values are distinct is not stated.
+* `fixture_bound`: with `D = fixtureScale w`, `E = fixtureSlack w`, `w = (WC.words 512).length`
+  and `M` the number of pairs of key and tape,
+
+  ```
+  D * hostScore ≤ D * ideal + E * M,
+  D * ideal ≤ D * hostScore + E * M + E * M.
+  ```
+
+  Here `hostScore` is `hostScore Fixture.system 4 test` and `ideal` is the score of the ideal
+  side of `byteMachine` over four epochs. This is `four_epochs fixture_all`, with the numbers of
+  `online_privacy` for `n = 4`. `Fixture.Status` checks that its type is the conclusion of
+  `four_epochs` (by `rfl`) and that it reads as above with `fixtureScale` and `fixtureSlack` (by
+  rewriting with their definitions).
+* `fixture_four_epochs`: the same statement, through `online_privacy` and the simulation
+  `Fix.fixture_sim` (the invariant `Fix.Inv` at live epoch boundaries and the stop `Fix.Quiet`
+  after the fourth epoch), without `check`. The two paths share the definitions and the host and
+  game lemmas; they are two compositions, not two independent proofs.
+* `Fixture.Numbers`: `fixture_charge` (`charge Fixture.system.cfg 6 0 = 12 * 2^8704 + 6 * 2^128`),
+  `fixture_scale` (`scale = 2^128 * 2^8704`), `fixture_support_pos` (`M > 0`) and
+  `fixture_slack_small` (`2 * E * 2^121 < D`).
+
+**As probabilities.** Divide both inequalities by `D * M`. With a uniform 2272-byte seed and a
+uniform tape of four bundles, let `H` be the probability that the test accepts the host's network
+log and `I` the probability that it accepts the log of the ideal side. Then
+
+```
+H ≤ I + ε,   I ≤ H + 2ε,   ε = E / D = 4 * (13 / 2^128 + 6 / 2^8704 + 8 / 2^512),
+```
+
+so `|H - I| ≤ 2ε < 2^-121`. The value of `ε` follows from `fixture_charge` and `fixture_scale`.
+The coefficient `ε` has the numerical form of the bound in section 3.26 with horizon 4, `q = 6`
+and `l = 0`; here the two directions cost `ε` and `2ε` respectively. The division is done here,
+not in Lean; Lean states the integer form and `fixture_slack_small`. The uniformity of the seed
+and of the tape is part of the statement: `hostScore` and the game count every seed and every
+tape once.
+
+**Scope.** The statement is about four epochs of one fixed client of the registered managed
+profile 6, run by the Lean translation of the controller with the Lean byte functions of profile
+6, with an environment without storage faults, against one observer of route `false`.
+
+* It is not a statement about CPython, SQLite or the operating system. The link from the
+  Python source to `HostSource.lean` is the translation and trust base of section 3.27; the
+  Lean byte functions are compared with the Python ones by the vectors of section 6.
+* It does not cover other clients or command orders, an adversary who delays, drops, reorders
+  or replaces frames, storage faults, lost processes and restarts, other observers, or more than
+  four epochs. The scheduling freedom of the earlier games is not used here: the client of this
+  section delivers everything at once.
+* The bound compares two experiments on what one network observer sees. It is not a probability
+  that the product, a device or a key is compromised, and it says nothing about availability,
+  timing, frame sizes, side channels or key storage.
+
 ## 4. Assumptions that are not theorems
 
 ### 4.1 Conditions on the site
@@ -1208,7 +1842,11 @@ hypothesis of a theorem.
 
 ## 5. What is not proved, and known limits
 
-* No theorem is a statement about the Python or JavaScript programs. The Lean reference
+* Until section 3.27 no theorem was a statement about the Python or JavaScript programs.
+  Section 3.27 states one about the controller of the registered managed profile 6, through a
+  translation of its source whose trust base is named there. It is a safety statement about
+  admissible finite executions, not a probability, and it covers neither the JavaScript peer nor
+  the other modes nor the interfaces that section excludes. The Lean reference
   receiver (section 3.6) is a program about which theorems are stated; its relation to the
   game is proved for the local computation of `land` (section 3.7) and for the first attempts
   of a session, with any number of own windows of the adversary before the first decision on the
@@ -1273,6 +1911,35 @@ hypothesis of a theorem.
   timing and frame-size leakage, the profiles `IC-PILOT-1` and `-2` against reading in flight,
   and whatever another cipher does with a supplied key.
 
+* The transfer of section 3.27 to the probabilistic experiment of section 3.26 is not proved.
+  Section 3.28 proves a transfer for one fixed client over four epochs, to the game
+  `byteMachine` and not to the chain of section 3.26; other clients, an adversary that controls
+  the delivery, storage faults, restarts and more epochs are outside it. For the general case
+  three premises are missing, and `HostChance.lean` is where they would have to be discharged.
+  First, that the byte functions of the program are the functions the chain evaluates: the
+  profile-6 layouts of `pilot/oem_pilot.py`, modelled in `pilot/HostRun.lean`, against
+  `Post.wideHash` (`proofs/RiskLimit.lean`) and the envelope layouts. In Lean,
+  `Host.HashBridge.hash_eq` and `tag_eq` (`proofs/HostGame.lean`) relate the accumulator and the
+  byte tag to the bit-level Toeplitz definition. In particular, `round_eq` identifies
+  `profile6.roundTag` with the tag using `Post.wideHash` for a 1104-byte key, a 16-byte pad and
+  a 1088-byte input. The correspondence between the executing Python implementation and those
+  Lean functions still relies on tests and trust in the translation; the executable layouts
+  are compared with the reference vectors by `pilot/test_pilot.py`.
+  Second, that the sending steps of a run under a `Peer` are the steps of one `Wide` plan, with
+  the same names, masks and receiver decisions; the obstacle is that a release of application
+  blocks has no step in the earlier command alphabet (`old_keeps_credit`), so the plan has to be
+  built against the extended specification of section 3.27, not transported along that automaton.
+  Third, that the event `Mirror.bad` of a program run is the alarm of the chain; the program
+  model has no adversary, so this one cannot even be stated inside it and has to come from the
+  model of section 3.26. Until all three hold, the numbers of section 3.26 are statements about
+  the model there, not about a run of the program.
+* The claim of section 3.27 is safety only. It says nothing about availability, about timing, or
+  about what an adversary learns; and a program that refused every command would satisfy it. The
+  differential runs of `pilot/check_host.py` are evidence against that for the histories they
+  check, and they are tests. For the fixed client of section 3.28 there is also a proof:
+  `fixture_link` shows that its run finishes, and `fixture_all` that its network log at each
+  epoch boundary equals the log the game predicts.
+
 ## 6. Relation of the bench to the model
 
 The bench (`pilot/`) consists of a Python endpoint and a two-process harness over three
@@ -1283,16 +1950,23 @@ section 3.6.
 
 * Reference bytes. `pilot/Vectors.lean` evaluates the Lean definitions of the wire profiles and
   prints frames, tags, the rollover cut and the receipt. `scripts/check.sh` compares this output
-  with the stored `pilot/vectors*.json` files and with the Python code (127 tests in
+  with the stored `pilot/vectors*.json` files and with the Python code (144 tests in
   `pilot/test_pilot.py`). This establishes agreement on the listed inputs.
-* Scenarios. `pilot/test_link.py` (60 tests) runs two processes over TCP, UDP and a spool directory
+* Scenarios. `pilot/test_link.py` (62 tests) runs two processes over TCP, UDP and a spool directory
   and replays loss, change and reordering of frames, late confirmations, restarts, limits,
   restored stores, key supply and rollover. This establishes that the programs behave as the
   rules say in those scenarios.
 * Interoperability. `pilot/test_interop.py` runs the Python endpoint against the JavaScript
   implementation; it needs Node.js and is not part of `check.sh`. The JavaScript implementation
   keeps its stores in memory, so storage, restarts and anchors are not checked by it.
-* Reference receiver. `pilot/test_receiver.py` has 42 cases. In all of them the Lean reference
+* Whole batches. Fifteen tests in `pilot/test_core.py` cover release, rejection, rotation and
+  storage boundaries. Seven tests in `pilot/test_lifetime.py` cover the reserved mode and
+  integer accounting. Ten tests in `pilot/test_documents.py` cover bounded chains,
+  document bytes, late frames and non-replacing publication. Thirteen tests in `pilot/test_stream.py`
+  cover streaming epochs and a Lean comparison of the gate and payload cut. Seven more envelope scenarios in `WideReceiverTests` compare the
+  profile 6 Lean receiver and Python. The JS comparison for profile 6 runs in the separate
+  interoperability suite.
+* Reference receiver. `pilot/test_receiver.py` has 42 base cases for profile 3. In all of them the Lean reference
   receiver (sections 3.6 to 3.8, run as the stream `Landing.windows`) and the Python receiver
   (`link.RoundSets` and
   `Endpoint.receive_round`, the code the bench process runs) get the same envelopes; compared

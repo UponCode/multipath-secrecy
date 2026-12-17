@@ -11,8 +11,7 @@ key. Here the buyer's question is posed for the whole game `Veil.veilX`. Can a c
 unbounded adversary tell one stream of files from another by everything it sees and does in this
 game during a session? The comparison of the game's observations with what the bench
 (`pilot/link.py`) puts on the wire, and the boundary of the promise to the buyer, are not
-recorded in Lean: they are in the matrix `pilot/TRANSITIONS.md` and in the hand-over
-`docs/reviews/fable/2026-11-27-v5.1.md`.
+recorded in Lean. See the matrix in `pilot/TRANSITIONS.md`.
 
 ## Two worlds
 

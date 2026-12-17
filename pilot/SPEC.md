@@ -5,7 +5,7 @@ reference programs. It fixes every byte a device sends and every rule a device m
 The reference vectors are in `vectors-3.json` and are generated from the Lean sources
 (`Vectors.lean`). An implementation conforms when it reproduces those vectors and passes the
 rules of section 8. Section 13 describes key supply for another cipher; section 14 gives the
-two profiles that differ from `IC-PILOT-3` in the number of routes or in the tag length.
+three profiles that differ from `IC-PILOT-3` in the number of routes or in the tag length.
 
 ## 1. Conventions
 
@@ -14,7 +14,7 @@ two profiles that differ from `IC-PILOT-3` in the number of routes or in the tag
 * Bits of a byte string are numbered from the most significant bit of the first byte.
 * `B = 1024` is the block size in bytes. `R = B + 32 = 1056` is the size of a round value.
 * A tag, a tag mask, a confirmation string and a child mask are 8 bytes each (16 in
-  `IC-PILOT-5`, section 14).
+  `IC-PILOT-5` and `IC-PILOT-6`, section 14).
 
 ## 2. Names
 
@@ -168,7 +168,7 @@ On a route every frame travels in an envelope: kind (1 byte) ‖ session label (
 number (1 byte) ‖ frame. Kinds: 1 route frame of a round, 3 confirmation, 4 data frame,
 5 publication notice (4-byte count, unauthenticated). Kind 2 is the public round header of the
 earlier bench profiles `IC-PILOT-1` and `-2`, which this document does not describe; it is a
-format error in `IC-PILOT-3`, `-4` and `-5`, whose rounds have no header. Route 0 carries
+format error in `IC-PILOT-3`, `-4`, `-5` and `-6`, whose rounds have no header. Route 0 carries
 data frames,
 confirmations and notices; an envelope of kind 3, 4 or 5 on another route is ignored. A
 receiver ignores an envelope with another label or one that arrived on an input other than the
@@ -365,7 +365,7 @@ and the set of masks left on both sides. It does not check storage, restart beha
 counters or timing: those are rules of section 8 and need their own tests on the device.
 
 **Profiles, key supply and rollover.** `provision` takes two more fields, both optional:
-`"profile"`, one of 3, 4 and 5 (3 when absent; section 14), and `"session"`, the 8-byte label
+`"profile"`, one of 3, 4, 5 and 6 (3 when absent; section 14), and `"session"`, the 8-byte label
 of the session (zero bytes when absent). The sizes in the table above are those of
 `IC-PILOT-3`; for the other profiles they follow section 14, and `start` and `receive_round`
 carry `N` frames. A program that implements sections 13 and 13.1 answers these requests too:
@@ -453,7 +453,7 @@ A data key that has not been used for a data frame may instead be handed to anot
 cipher, for example as the pre-shared key of an IPsec gateway. The two uses exclude each
 other: a data key is taken from the store whole, by rule 1 of section 8, either to seal or
 check one data frame or to be cut into keys. Key supply is defined for `IC-PILOT-3`,
-`IC-PILOT-4` and `IC-PILOT-5`, between stores that record control version 2, in sessions of mode `alice-to-bob`: Alice hands keys out and Bob fetches
+`IC-PILOT-4`, `IC-PILOT-5` and `IC-PILOT-6`, between stores that record control version 2, in sessions of mode `alice-to-bob`: Alice hands keys out and Bob fetches
 them.
 
 * Cutting. The 1,024-byte data pad of the data key under the name `n` is cut into 32 keys of
@@ -803,18 +803,18 @@ protects with a supplied key is protected by that cipher, under that cipher's as
 ### 13.1 The next session from unused keys
 
 The provisioning input of a new session (section 3) may be made of data keys of the current
-one. The rule is defined for `IC-PILOT-3`, `IC-PILOT-4` and `IC-PILOT-5`, only between stores
+one. The rule is defined for `IC-PILOT-3`, `IC-PILOT-4`, `IC-PILOT-5` and `IC-PILOT-6`, only between stores
 that record control version 2 at provisioning (rule 7 of section 8), only for sessions of mode
 `alice-to-bob`, and only with Alice handing the keys out and Bob taking them: in the game of
 the theorem (`Rollover.pilot3_rollover`) Alice sends under every data key and the rule takes
 keys her device holds, and in that mode Bob holds no key to seal a ticket under. Let `S` be
 the size of the provisioning input, `B` the block size, `t` the tag size and
-`c = ceil(S / B)`: 3 keys for 2,160 bytes (2,272 for `IC-PILOT-5`) and blocks of 1,024 bytes.
+`c = ceil(S / B)`: 3 keys for 2,160 bytes (2,272 for `IC-PILOT-5` and `IC-PILOT-6`) and blocks of 1,024 bytes.
 
 **Control blocks.** A control block is a block of `B` bytes that begins with the six bytes
 `49 43 2D 43 54 4C` (`IC-CTL`), then the version (one byte, 2) and the purpose (one byte),
 then fields, then zero bytes. Role codes: Alice 1, Bob 2. Profile codes: `IC-PILOT-3` 3,
-`IC-PILOT-4` 4, `IC-PILOT-5` 5.
+`IC-PILOT-4` 4, `IC-PILOT-5` 5, `IC-PILOT-6` 6.
 
 * Ticket, purpose 5. Fields: profile code (1), issuer role (1), old session label (8), new
   session label (8), `c` (1), the names of the `c` keys as four-byte integers in network byte
@@ -847,7 +847,7 @@ They are cut into three pieces that share no byte:
 Here `g` is the smallest number of parts for which `g · L` bytes hold the 27 bytes of the
 fields and the `S` bytes of the input, with `L = c · B - S - (g + 1) · t`: `g = 3` and
 `L = 880` for `IC-PILOT-3` and `-4` (`K` is 888 bytes, the masks 24), `g = 4` and `L = 720`
-for `IC-PILOT-5` (`K` is 736 bytes, the masks 64). The tag masks of the named keys are not
+for `IC-PILOT-5` and `IC-PILOT-6` (`K` is 736 bytes, the masks 64). The tag masks of the named keys are not
 used. No interface of the device hands out any byte of the three pieces.
 
 The receipt is `T(K, R_0, M_0) ‖ … ‖ T(K, R_(g-1), M_(g-1))`, `g · t` bytes, where `T` is the
@@ -1002,7 +1002,7 @@ out, and Bob cuts a data key only by a grant (section 13).
 
 **Reference vectors.** `vectors-rollover.json` holds bytes computed by Lean from the
 definitions of the model. `layout3` (for `IC-PILOT-3`; `IC-PILOT-4` cuts the same bytes, and
-its receipt differs by the profile code) and `layout5` (for `IC-PILOT-5`) each give: `pads`, the pads of the three named keys in the
+its receipt differs by the profile code), `layout5` (for `IC-PILOT-5`) and `layout6` (for `IC-PILOT-6`) each give: `pads`, the pads of the three named keys in the
 order of their names; `old_session` and `new_session`, two labels chosen for the vector (the
 new one is not the hash of identifiers here); `masks`, the eight root masks of the
 provisioning input cut from the pads; `message` and `data_tag`, a block of `B` bytes and its
@@ -1116,26 +1116,26 @@ of section 8. And a ticket frame is given only to `take_over`
 and a grant only to `keys_by_id`: data reception would spend their carrying keys.
 Another implementation that adds a sealing operation keeps rule 7 for it.
 
-## 14. Profiles `IC-PILOT-4` and `IC-PILOT-5`
+## 14. Profiles `IC-PILOT-4`, `IC-PILOT-5` and `IC-PILOT-6`
 
-Two more profiles use every rule of this document with two parameters changed: the number of
+Three more profiles use every rule of this document with two parameters changed: the number of
 routes `N` and the number of bytes `t` in a tag, a tag mask, a confirmation string and a
 child mask. `IC-PILOT-3` is `N = 3`, `t = 8`.
 
-| | `IC-PILOT-3` | `IC-PILOT-4` | `IC-PILOT-5` |
-| --- | ---: | ---: | ---: |
-| Routes `N` | 3 | 2 | 3 |
-| Tag bytes `t` | 8 | 8 | 16 |
-| Round value `R = B + 4t` | 1,056 | 1,056 | 1,088 |
-| Data-hash key `B + t`, round-hash key `R + t` | 1,032 and 1,064 | 1,032 and 1,064 | 1,040 and 1,104 |
-| Provisioning input: the two keys, then eight masks of `t` bytes | 2,160 | 2,160 | 2,272 |
-| Fresh random bytes of a round, `N·R + (N − 1)·t` | 3,184 | 2,120 | 3,296 |
-| Route frame `4 + R + t` | 1,068 | 1,068 | 1,108 |
-| Confirmation frame `4 + t` | 12 | 12 | 20 |
-| Data frame `4 + B + t` | 1,036 | 1,036 | 1,044 |
-| Data key of a round: pad and tag mask, `B + t` | 1,032 | 1,032 | 1,040 |
-| Receipt of a rollover: parts, bytes of a part, bytes of the receipt | 3, 880, 24 | 3, 880, 24 | 4, 720, 64 |
-| Adversary of the model reads, of each round, at most | 2 routes of 3 | 1 route of 2 | 2 routes of 3 |
+| | `IC-PILOT-3` | `IC-PILOT-4` | `IC-PILOT-5` | `IC-PILOT-6` |
+| --- | ---: | ---: | ---: | ---: |
+| Routes `N` | 3 | 2 | 3 | 2 |
+| Tag bytes `t` | 8 | 8 | 16 | 16 |
+| Round value `R = B + 4t` | 1,056 | 1,056 | 1,088 | 1,088 |
+| Data-hash key `B + t`, round-hash key `R + t` | 1,032 and 1,064 | 1,032 and 1,064 | 1,040 and 1,104 | 1,040 and 1,104 |
+| Provisioning input: the two keys, then eight masks of `t` bytes | 2,160 | 2,160 | 2,272 | 2,272 |
+| Fresh random bytes of a round, `N·R + (N − 1)·t` | 3,184 | 2,120 | 3,296 | 2,192 |
+| Route frame `4 + R + t` | 1,068 | 1,068 | 1,108 | 1,108 |
+| Confirmation frame `4 + t` | 12 | 12 | 20 | 20 |
+| Data frame `4 + B + t` | 1,036 | 1,036 | 1,044 | 1,044 |
+| Data key of a round: pad and tag mask, `B + t` | 1,032 | 1,032 | 1,040 | 1,040 |
+| Receipt of a rollover: parts, bytes of a part, bytes of the receipt | 3, 880, 24 | 3, 880, 24 | 4, 720, 64 | 4, 720, 64 |
+| Adversary of the model reads, of each round, at most | 2 routes of 3 | 1 route of 2 | 2 routes of 3 | 1 route of 2 |
 
 The general rules, of which sections 3 to 6 are the case `N = 3`, `t = 8`:
 
@@ -1152,14 +1152,18 @@ The general rules, of which sections 3 to 6 are the case `N = 3`, `t = 8`:
 * A store is provisioned for one profile and does not open as another; a frame of another
   profile's length is a format error.
 
-Reference vectors: `vectors-4.json` and `vectors-5.json`, built as in section 9 from the same
+Reference vectors: `vectors-4.json`, `vectors-5.json` and `vectors-6.json`, built as in section 9 from the same
 public stream. `IC-PILOT-4`: provisioning input `s(0) … s(2159)`; round 1 under the name 8
 draws `s(10000) … s(12119)` and Alice sends the message `s(12112) … s(13135)`; round 2 under
 the name 17 draws `s(20000) … s(22119)` and Bob sends `s(22112) … s(23135)`. `IC-PILOT-5`:
 provisioning input `s(0) … s(2271)`; round 1 draws `s(10000) … s(13295)`, message
 `s(13264) … s(14287)`; round 2 draws `s(20000) … s(23295)`, message `s(23264) … s(24287)`.
-`test_pilot.py` compares the reference endpoint with both files byte for byte. The second
-implementation `independent/ic3.js` covers the three profiles, key supply and the rollover;
+For `IC-PILOT-6` the provisioning input is `s(0) … s(2271)`. Round 1 draws
+`s(10000) … s(12191)`, message `s(12176) … s(13199)`. Round 2 draws
+`s(20000) … s(22191)`, message `s(22176) … s(23199)`. The overlap belongs only to
+the deterministic public fixtures. Operational entropy is independent.
+`test_pilot.py` compares the reference endpoint with all these files byte for byte. The second
+implementation `independent/ic3.js` covers profiles 3 through 6, key supply and the rollover;
 it keeps its stores in memory, so the rules of section 8 about storage, restart and anchors
 are not exercised by it.
 
@@ -1168,3 +1172,15 @@ the condition of the model becomes stronger in one respect: an observer who read
 of one round reads its data key. With 128-bit tags the bounds of section 10 are divided by
 `2^128` instead of `2^64`; a session then ends when it runs out of names (fewer than `2^31`
 rounds), not when its bound is used up.
+
+
+## 15. Whole-batch evaluation
+
+[Core](CORE.md) uses profile 6 with dedicated local stores, one-way key supply, strict
+limits, no publication notices and one pending sending at a time. It uses the same
+section 13 grant bytes. For a complete batch, the receiving API derives every identifier
+in name and part order internally. No list of identifiers is sent. The interface refuses
+partial delivery and retires the receiver if a valid grant names missing payloads. A
+complete round without a receiver mask is an ordinary counted refusal. Profile 6 alone does not select this API policy.
+A peer must agree on both profile and policy independently of frame lengths. Profiles
+5 and 6 share some sizes. A data frame alone cannot identify the profile.

@@ -11,7 +11,7 @@ from pathlib import Path
 from fractions import Fraction
 
 from oem_pilot import (Endpoint, EntropyPool, EntropyShort, MatrixHash, next_label,
-                       PILOT_1, PILOT_2, PILOT_3, PILOT_4, PILOT_5,
+                       PILOT_1, PILOT_2, PILOT_3, PILOT_4, PILOT_5, PILOT_6,
                        PROFILES,
                        CONTROL_PREFIX, KEY_BYTES, RoundFrames, SessionClosed, SessionLimit,
                        ToeplitzHash, receipt_cut, receipt_parts, receipt_shape, receipt_tags,
@@ -25,7 +25,7 @@ from oem_pilot import (Endpoint, EntropyPool, EntropyShort, MatrixHash, next_lab
 HERE = Path(__file__).resolve().parent
 VECTOR_FILES = {PILOT_1.name: "vectors.json", PILOT_2.name: "vectors-2.json",
                 PILOT_3.name: "vectors-3.json", PILOT_4.name: "vectors-4.json",
-                PILOT_5.name: "vectors-5.json"}
+                PILOT_5.name: "vectors-5.json", PILOT_6.name: "vectors-6.json"}
 
 
 def public_bytes(offset, count):
@@ -538,6 +538,20 @@ class Pilot5Tests(VeiledCase, unittest.TestCase):
                          [value for _, value in issued])
 
 
+class Pilot6Tests(VeiledCase, unittest.TestCase):
+    """Two routes and 128-bit fields. Test the same device contract as profiles 3 to 5."""
+
+    profile = PILOT_6
+    round_bytes, data_bytes, seed_bytes, text_bytes = 2236, 1044, 2272, 1022
+    file_sizes = (0, 1, 1024, 1025, 5000)
+
+    def test_two_route_wide_profile(self):
+        self.assertEqual((PILOT_6.raw, PILOT_6.fresh, PILOT_6.share), (1088, 2192, 1104))
+        self.read_routes_carry_the_same_bytes()
+        self.assertEqual(risk_report(PILOT_6, 10, 10, strict=True)["secrecy_continued_theorem"],
+                         "Carry.pilot5_carry")
+
+
 class SessionTests(unittest.TestCase):
     """Limits of one session and the counter that ties a store to its device."""
 
@@ -943,7 +957,7 @@ class SessionTests(unittest.TestCase):
         # function of the first two added bit by bit to the masks, as in Ticket.maskedRho.
         # The profile with 128-bit tags needs four parts, the others three.
         for profile, shape in ((PILOT_3, (3, 3, 880)), (PILOT_4, (3, 3, 880)),
-                               (PILOT_5, (3, 4, 720))):
+                               (PILOT_5, (3, 4, 720)), (PILOT_6, (3, 4, 720))):
             with self.subTest(profile=profile.name):
                 self.assertEqual(receipt_shape(profile), shape)
                 count, parts, size = shape
@@ -1314,7 +1328,7 @@ class SessionTests(unittest.TestCase):
         # bytes of the pads, data-hash key, round-hash key, eight masks. Same tags, same
         # masks, for 64-bit and for 128-bit tags.
         vectors = json.loads((HERE / "vectors-rollover.json").read_text(encoding="utf-8"))
-        for key, profile in (("layout3", PILOT_3), ("layout5", PILOT_5)):
+        for key, profile in (("layout3", PILOT_3), ("layout5", PILOT_5), ("layout6", PILOT_6)):
             with self.subTest(profile=profile.name):
                 vector = vectors[key]
                 self.assertEqual(vector["profile"], profile.name)

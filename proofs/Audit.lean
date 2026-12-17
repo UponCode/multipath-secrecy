@@ -80,6 +80,159 @@ import StrictReport
 import Boundaries
 import TripleBound
 import Octet
+import Refresh
+import RenewWire
+import ReserveView
+import Returns
+import Frontier
+import TransitFlow
+import Ledger
+import DualView
+import FreshOutputs
+import TransitDemo
+import DeferredAck
+import LaterGuess
+import Matching
+import RoutePair
+import PostNetwork
+import JointIssue
+import JointPrivacy
+import RiskLimit
+import PostTrials
+import KeyPieces
+import SplitTapeLaw
+import LivePolicy
+import LiveBudget
+import LiveNetwork
+import LivePrivacy
+import FreshWire
+import LiveUse
+import Onward
+import OnwardNet
+import OnwardPrivacy
+import OnwardWire
+import Admission
+import CommonTrace
+import Redraw
+import Unseen
+import Epochs
+import ReserveCut
+import Escrow
+import Lifetime
+import LifetimeWire
+import ControlCost
+import MaterialCut
+import NamedReserve
+import ClosedStage
+import Combined
+import Certified
+import ControlBytes
+import StreamDraw
+import StreamSelect
+import StreamTicket
+import StreamRound
+import StreamMix
+import StreamLifetime
+import StreamBridge
+import StreamFence
+import StreamAccounting
+import StreamRules
+import StreamMachine
+import StreamPublication
+import StreamCommit
+import RuleSemantics
+import StreamReturn
+import HostRuntime
+import HostStore
+import HostSource
+import HostLogic
+import HostProvision
+import HostDevice
+import HostSpec
+import HostRelation
+import HostRounds
+import HostAnswer
+import HostIssue
+import HostSite
+import HostControl
+import HostRelease
+import HostFiles
+import HostHandoff
+import HostTake
+import HostOpen
+import HostSuccessor
+import HostRotate
+import HostSteady
+import HostConstruct
+import HostHistory
+import HostBase
+import HostClaims
+import HostChance
+import HostGame
+import JournalGame
+import Dispatcher
+import Online
+import Six
+import Launch
+import Registry
+import Fixture
+import Fixture.Eval
+import Fixture.Xor
+import Fixture.Model
+import Fixture.Slices
+import Fixture.Steps
+import Fixture.EvalL
+import Fixture.E0S
+import Fixture.E0P0
+import Fixture.E0P1
+import Fixture.E0P2
+import Fixture.E0P3
+import Fixture.E0P4
+import Fixture.E0P5
+import Fixture.E0
+import Fixture.E1S
+import Fixture.E1P0
+import Fixture.E1P1
+import Fixture.E1P2
+import Fixture.E1P3
+import Fixture.E1P4
+import Fixture.E1P5
+import Fixture.E1
+import Fixture.E2S
+import Fixture.E2P0
+import Fixture.E2P1
+import Fixture.E2P2
+import Fixture.E2P3
+import Fixture.E2P4
+import Fixture.E2P5
+import Fixture.E2
+import Fixture.E3S
+import Fixture.E3P0
+import Fixture.E3P1
+import Fixture.E3P2
+import Fixture.E3P3
+import Fixture.E3P4
+import Fixture.E3P5
+import Fixture.E3
+import Fixture.BootF
+import Fixture.Game
+import Fixture.GameRun
+import Fixture.GamePlan
+import Fixture.GameEpoch
+import Fixture.Bridge
+import Fixture.Outs
+import Fixture.SimBase
+import Fixture.Bnd0
+import Fixture.Bnd1
+import Fixture.Bnd2
+import Fixture.SimStep
+import Fixture.SimAll
+import Fixture.HostAll
+import Fixture.GameOk
+import Fixture.FixAll
+import Fixture.Link
+import Fixture.Numbers
+import Fixture.Status
 
 /-!
 # Axiom audit
@@ -109,7 +262,34 @@ def projectModules : List Name :=
     `LateAcc, `Routes, `Settle, `Known, `Joint, `Mark, `Ask, `Fresh, `FreshTwo, `FreshMade, `JointTwo, `JointChain,
     `Receiver, `Landing, `Attempt, `Stray, `Trace, `Foreign, `FirstSeen, `ForeignBound,
     `TargetBound, `RootPair, `PairLimit, `RootFeedback,
-    `StrictReport, `Boundaries, `TripleBound, `Octet]
+    `StrictReport, `Boundaries, `TripleBound, `Octet,
+  `Refresh, `RenewWire, `ReserveView, `Returns, `Frontier,
+  `TransitFlow, `Ledger, `DualView, `FreshOutputs, `TransitDemo,
+  `DeferredAck, `LaterGuess, `Matching, `RoutePair, `PostNetwork,
+  `JointIssue, `JointPrivacy, `RiskLimit, `PostTrials, `KeyPieces,
+  `SplitTapeLaw, `LivePolicy, `LiveBudget, `LiveNetwork, `LivePrivacy, `FreshWire, `LiveUse,
+    `Onward, `OnwardNet, `OnwardPrivacy, `OnwardWire, `Admission, `CommonTrace, `Redraw,
+    `Unseen, `Epochs, `ReserveCut, `Escrow, `Lifetime, `LifetimeWire,
+    `ControlCost, `MaterialCut, `NamedReserve, `ClosedStage, `Combined, `Certified, `ControlBytes,
+    `StreamDraw, `StreamSelect, `StreamTicket, `StreamRound, `StreamMix,
+    `StreamLifetime, `StreamBridge, `StreamFence, `StreamAccounting,
+    `StreamRules, `StreamMachine, `StreamPublication, `StreamCommit, `RuleSemantics, `StreamReturn,
+    `HostRuntime, `HostStore, `HostSource, `HostLogic, `HostProvision, `HostDevice, `HostSpec,
+    `HostRelation, `HostRounds, `HostAnswer, `HostIssue, `HostSite, `HostControl,
+    `HostRelease, `HostFiles, `HostHandoff, `HostTake, `HostOpen, `HostSuccessor,
+    `HostRotate, `HostSteady, `HostConstruct, `HostHistory, `HostBase, `HostClaims, `HostChance,
+    `HostGame, `JournalGame, `Dispatcher, `Online, `Six, `Launch, `Registry, `Fixture,
+    `Fixture.Eval, `Fixture.Xor, `Fixture.Model, `Fixture.Slices, `Fixture.Steps, `Fixture.EvalL,
+    `Fixture.E0S, `Fixture.E0P0, `Fixture.E0P1, `Fixture.E0P2, `Fixture.E0P3, `Fixture.E0P4,
+    `Fixture.E0P5, `Fixture.E0, `Fixture.E1S, `Fixture.E1P0, `Fixture.E1P1, `Fixture.E1P2,
+    `Fixture.E1P3, `Fixture.E1P4, `Fixture.E1P5, `Fixture.E1, `Fixture.E2S, `Fixture.E2P0,
+    `Fixture.E2P1, `Fixture.E2P2, `Fixture.E2P3, `Fixture.E2P4, `Fixture.E2P5, `Fixture.E2,
+    `Fixture.E3S, `Fixture.E3P0, `Fixture.E3P1, `Fixture.E3P2, `Fixture.E3P3, `Fixture.E3P4,
+    `Fixture.E3P5, `Fixture.E3, `Fixture.BootF, `Fixture.Game, `Fixture.GameRun,
+    `Fixture.GamePlan, `Fixture.GameEpoch, `Fixture.Bridge, `Fixture.Outs, `Fixture.SimBase,
+    `Fixture.Bnd0, `Fixture.Bnd1, `Fixture.Bnd2, `Fixture.SimStep, `Fixture.SimAll,
+    `Fixture.HostAll, `Fixture.GameOk, `Fixture.FixAll, `Fixture.Link, `Fixture.Numbers,
+    `Fixture.Status]
 
 /-- The allowed axioms. The list is not extended. -/
 def allowedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]

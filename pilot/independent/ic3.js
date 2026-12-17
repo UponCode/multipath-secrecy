@@ -1,6 +1,6 @@
 'use strict';
-// IC-PILOT-3/-4/-5 endpoint, written from SPEC.md only.
-// Usage: node ic3.js vectors [3|4|5] | serve | selftest
+// IC-PILOT-3/-4/-5/-6 endpoint for cross-implementation checks.
+// Usage: node ic3.js vectors [3|4|5|6] | serve | selftest
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -11,7 +11,7 @@ const B = 1024;
 const NAME_MAX = 2 ** 31;
 
 // ---------- section 14: profiles ----------
-const PROFILES = { 3: { N: 3, t: 8 }, 4: { N: 2, t: 8 }, 5: { N: 3, t: 16 } };
+const PROFILES = { 3: { N: 3, t: 8 }, 4: { N: 2, t: 8 }, 5: { N: 3, t: 16 }, 6: { N: 2, t: 16 } };
 const GEOMETRY = {};
 function geometry(code) {
   if (GEOMETRY[code]) return GEOMETRY[code];
@@ -502,6 +502,9 @@ const VECTOR_SPEC = {
   5: { seed: [0, 2271], rounds: [
     { name: 8, ent: [10000, 13295], msg: [13264, 14287] },
     { name: 17, ent: [20000, 23295], msg: [23264, 24287] }] },
+  6: { seed: [0, 2271], rounds: [
+    { name: 8, ent: [10000, 12191], msg: [12176, 13199] },
+    { name: 17, ent: [20000, 22191], msg: [22176, 23199] }] },
 };
 
 function buildVectors(profile = 3) {
@@ -538,7 +541,7 @@ function buildVectors(profile = 3) {
 }
 function vectors(arg) {
   const profile = arg === undefined ? 3 : Number(arg);
-  if (!VECTOR_SPEC[profile]) { process.stderr.write('profile must be 3, 4 or 5\n'); process.exit(2); }
+  if (!VECTOR_SPEC[profile]) { process.stderr.write('profile must be 3, 4, 5 or 6\n'); process.exit(2); }
   process.stdout.write(JSON.stringify(buildVectors(profile)) + '\n');
 }
 
@@ -677,7 +680,7 @@ function selftest() {
     d.pending.length, [...d.cutKeys.keys()]]);
 
   // ----- rounds and data frames, per profile (sections 5, 6, 9, 14) -----
-  for (const prof of [3, 4, 5]) {
+  for (const prof of [3, 4, 5, 6]) {
     const g = geometry(prof);
     const P = prof === 3 ? '' : `[IC-PILOT-${prof}] `;
     const seed = crypto.randomBytes(g.seed);
@@ -854,7 +857,7 @@ function selftest() {
   try { rv = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vectors-rollover.json'), 'utf8')); } catch (e) { /* missing */ }
   check('vectors-rollover.json is readable', rv !== null);
   if (rv) {
-    for (const lay of ['layout3', 'layout5']) {
+    for (const lay of ['layout3', 'layout5', 'layout6']) {
       const v = rv[lay];
       const prof = Number(v.profile.replace('IC-PILOT-', ''));
       const g = geometry(prof);
@@ -934,7 +937,7 @@ function selftest() {
   };
 
   // ----- section 13: key supply between two devices -----
-  for (const prof of [3, 4, 5]) {
+  for (const prof of [3, 4, 5, 6]) {
     const P = `[IC-PILOT-${prof}] `;
     const { g, A, Bs, session } = setup(prof);
     const a = () => A.dev, b = () => Bs.dev;
@@ -1044,7 +1047,7 @@ function selftest() {
   }
 
   // ----- section 13.1: full rollover per profile, then a round and data in the new session -----
-  for (const prof of [3, 4, 5]) {
+  for (const prof of [3, 4, 5, 6]) {
     const P = `[IC-PILOT-${prof}] `;
     const { g, A, Bs, session } = setup(prof);
     const oldA = A.dev;
@@ -1121,7 +1124,7 @@ function selftest() {
     H(nextLabel(Buffer.from('a1a2a3a4a5a6a7a8', 'hex'), [8, 9, 10])) === 'b8d645b55bfd4067');
 
   // ----- section 13.1: refusals -----
-  for (const prof of [3, 4, 5]) {
+  for (const prof of [3, 4, 5, 6]) {
     const P = `[IC-PILOT-${prof}] `;
     // Wrong role, wrong mode, nothing to wait for, too few keys.
     {
@@ -1221,7 +1224,7 @@ if (require.main === module) {
   if (cmd === 'vectors') vectors(process.argv[3]);
   else if (cmd === 'serve') serve();
   else if (cmd === 'selftest') selftest();
-  else { process.stderr.write('usage: node ic3.js vectors [3|4|5] | serve | selftest\n'); process.exit(2); }
+  else { process.stderr.write('usage: node ic3.js vectors [3|4|5|6] | serve | selftest\n'); process.exit(2); }
 }
 
 module.exports = { T, Device, geometry, handle, newState, rolloverCut, receiptOf };

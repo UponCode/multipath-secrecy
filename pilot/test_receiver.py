@@ -1,5 +1,7 @@
-"""The Lean reference receiver of IC-PILOT-3 against the Python receiver, on the same bytes.
+"""The Lean reference receivers of IC-PILOT-3 and IC-PILOT-6 against the Python receiver, on the same bytes.
 
+WideReceiverTests compares the seven profile 6 cases with Python only.
+The detailed scenario descriptions below refer to profile 3.
 Every case is a list of envelopes, each with the number of the input it arrived on.
 
 * Lean and Python get the same envelopes in every case. Lean: the function
@@ -92,7 +94,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
 from link import KIND_CONFIRM, KIND_HEADER, KIND_SHARE, RoundSets, envelope, open_envelope
-from oem_pilot import PILOT_3, Endpoint, SessionLimit, provision
+from oem_pilot import PILOT_3, PILOT_6, Endpoint, SessionLimit, provision
 
 
 def public_bytes(offset, count):
@@ -384,15 +386,19 @@ def differences(expected, got):
     return sorted(key for key in expected if expected[key] != got.get(key))
 
 
-def run_lean(cases):
+def run_lean(cases, profile=PILOT_3):
+    seed = public_bytes(0, profile.seed)
+    end = profile.data_key + profile.round_key
+    key = seed[profile.data_key:end]
+    masks = [(8 + k, seed[end+k*profile.tag:end+(k+1)*profile.tag]) for k in range(8)]
     lake = shutil.which("lake")
     if lake is None:
         raise RuntimeError("lake is not on the path: the Lean receiver cannot be run")
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "cases.json"
         path.write_text(json.dumps({"cases": [{
-            "name": name, "round_key": ROUND_KEY.hex(), "label": LABEL.hex(),
-            "masks": [[n, value.hex()] for n, value in MASKS], "limit": limit,
+            "name": name, "profile": int(profile.name[-1]), "round_key": key.hex(), "label": LABEL.hex(),
+            "masks": [[n, value.hex()] for n, value in masks], "limit": limit,
             "strict": strict, "checks": 0,
             "inputs": [[route, data.hex()] for route, data in inputs]}
             for name, (inputs, limit, strict, _) in cases.items()]}), encoding="utf-8")
@@ -405,13 +411,14 @@ def run_lean(cases):
     return {case["name"]: case for case in json.loads(done.stdout)["cases"]}
 
 
-def run_python(name, inputs, limit, strict, folder):
+def run_python(name, inputs, limit, strict, folder, profile=PILOT_3):
     """The Python receiver on the same envelopes, window after window, as the bench runs it."""
     path = Path(folder) / (name + ".sqlite")
-    provision(path, "bob", SEED, "parity", PILOT_3, LABEL, max_checks=limit,
+    provision(path, "bob", public_bytes(0, profile.seed), "parity", profile, LABEL,
+              max_checks=limit,
               max_answers=limit, strict=strict, status=False)
     endpoint = Endpoint(path)
-    sets = RoundSets(PILOT_3, Counter())
+    sets = RoundSets(profile, Counter())
     windows, start, full = [], 0, []
     try:
         for position, (route, data) in enumerate(inputs):
@@ -454,6 +461,38 @@ def run_python(name, inputs, limit, strict, folder):
         endpoint.close()
     return {"windows": windows, "masks": masks, "checks": checks,
             "pending": sorted(sets.pending)}, full
+
+
+class WideReceiverTests(unittest.TestCase):
+    def test_profile_six(self):
+        rows = json.loads((HERE / "vectors-6.json").read_text(encoding="utf8"))["rounds"]
+        a, b = [[share(i, bytes.fromhex(f)) for i, f in enumerate(row["shares"])]
+                for row in rows]
+        unissued = (1000).to_bytes(4, "big") + bytes(len(bytes.fromhex(rows[0]["shares"][0])) - 4)
+        junk = [share(i, unissued) for i in range(2)]
+        cases = {
+            "reversed": (a[::-1] + b, None, False, ["accepted", "accepted"]),
+            "partial": (b[:1] + a + b[1:], 2, True, ["accepted", "accepted"]),
+            "replayed": (a + a + b, 2, True, ["accepted", "no_mask", "limit"]),
+            "loose": (a + a + b, 2, False, ["accepted", "no_mask", "accepted"]),
+            "other_width": (honest() + a, 1, True, ["accepted"]),
+            "pending": (a[:1], None, False, [None]),
+            "zero": (a, 0, True, ["limit"]),
+            # A refusal without a receiver mask is counted and the receiver goes on.
+            "resumed": (a + a + b, None, True, ["accepted", "no_mask", "accepted"]),
+            "foreign": (junk + a + b, None, True, ["no_mask", "accepted", "accepted"]),
+            "foreign_cap": (junk + a + b, 2, True, ["no_mask", "accepted", "limit"]),
+        }
+        results = run_lean(cases, PILOT_6)
+        with tempfile.TemporaryDirectory() as folder:
+            for name, (inputs, limit, strict, expected) in cases.items():
+                with self.subTest(name=name):
+                    py, _ = run_python(name, inputs, limit, strict, folder, PILOT_6)
+                    self.assertEqual(summary(results[name]), summary(py))
+                    self.assertEqual([w.get("decision") for w in py["windows"]], expected)
+                    for w in py["windows"]:
+                        if w.get("decision") == "accepted":
+                            self.assertEqual(w["ack"], rows[int(w["name"] == 17)]["ack"])
 
 
 class ReceiverTests(unittest.TestCase):

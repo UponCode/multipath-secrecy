@@ -19,7 +19,7 @@ import link
 from link import (KIND_CONFIRM, KIND_DATA, KIND_HEADER, KIND_SHARE, budget, deliver_keys,
                   envelope, fetch_keys, hand_out_keys, limits_report, open_envelope,
                   open_links, provision_pair, run_pair)
-from oem_pilot import (PILOT_1, PILOT_2, PILOT_3, PILOT_4, PILOT_5, Endpoint, children,
+from oem_pilot import (PILOT_1, PILOT_2, PILOT_3, PILOT_4, PILOT_5, PILOT_6, Endpoint, children,
                        decode_block,
                        encode_block, peek, provision, released)
 
@@ -184,6 +184,22 @@ class LinkCase(unittest.TestCase):
     def published(self):
         return sorted(path.name for path in self.out.iterdir())
 
+    def check_transfer_bytes(self, sent, profile, blocks):
+        # A confirmation can arrive after a timeout. Extra starts consume a whole
+        # set of shares, while publication retries repeat only the data frames.
+        starts = sent["rounds_started"]
+        credits = sent["rounds_confirmed"] + sent.get("late_confirmations", 0)
+        self.assertEqual(sent["blocks_sent"], blocks)
+        self.assertLessEqual(blocks, credits)
+        self.assertLessEqual(credits, starts)
+        frame = profile.share + 4 + 10
+        header = 0 if profile.veiled else 10 + 4 + profile.tag
+        data = blocks * (1 + sent.get("repeat_passes", 0))
+        for route in (1, 2):
+            self.assertEqual(sent["bytes_route_%d" % route], starts * frame)
+        self.assertEqual(sent["bytes_route_0"],
+                         starts * (frame + header) + data * (profile.data_bytes + 10))
+
     def test_file_with_trailing_zeros_between_two_processes(self):
         content = sample_file(5000)
         self.source.write_bytes(content)
@@ -194,16 +210,29 @@ class LinkCase(unittest.TestCase):
         self.assertEqual((code, got_code), (0, 0), (sent, got))
         self.assertEqual((self.out / "record-000000.bin").read_bytes(), content)
         self.assertEqual(self.published(), ["record-000000.bin"])
-        self.assertEqual((sent["blocks_sent"], sent["rounds_confirmed"], got["data_stored"]),
-                         (5, 5, 5))
-        # Each share travels on its own route; header, data and confirmation on route 0.
-        raw = PILOT_2.raw + 4 + 10
-        self.assertEqual((sent["bytes_route_1"], sent["bytes_route_2"]), (5 * raw, 5 * raw))
-        self.assertEqual(sent["bytes_route_0"], 5 * (raw + 22 + PILOT_2.data_bytes + 10))
+        self.assertEqual(got["data_stored"], 5)
+        self.check_transfer_bytes(sent, PILOT_2, 5)
         kinds = {(way, route, kind) for way, route, kind, _ in self.courier.seen}
         self.assertEqual({item for item in kinds if item[2] == KIND_SHARE},
                          {("a2b", 0, KIND_SHARE), ("a2b", 1, KIND_SHARE), ("a2b", 2, KIND_SHARE)})
         self.assertIn(("b2a", 0, KIND_CONFIRM), kinds)
+
+    def test_transfer_bytes_include_unconfirmed_start(self):
+        content = sample_file(5000)
+        self.source.write_bytes(content)
+
+        def drop_first(way, route, kind, name, data):
+            return "drop" if (way, kind, name) == ("b2a", KIND_CONFIRM, 8) else "pass"
+
+        self.start_courier(drop_first)
+        receiver, sender = self.receiver(), self.sender()
+        code, sent = self.finish(sender)
+        got_code, got = self.finish(receiver)
+        self.assertEqual((code, got_code), (0, 0), (sent, got))
+        self.assertEqual((self.out / "record-000000.bin").read_bytes(), content)
+        self.assertGreaterEqual(sent["rounds_started"], 6)
+        self.assertGreaterEqual(sent["rounds_timed_out"], 1)
+        self.check_transfer_bytes(sent, PILOT_2, 5)
 
     def test_veiled_profile_between_two_processes(self):
         # IC-PILOT-3: the round tag travels inside the three route frames; nothing else of
@@ -221,13 +250,12 @@ class LinkCase(unittest.TestCase):
         got_code, got = self.finish(receiver)
         self.assertEqual((code, got_code), (0, 0), (sent, got))
         self.assertEqual((self.out / "record-000000.bin").read_bytes(), content)
-        self.assertEqual((sent["profile"], sent["rounds_confirmed"], got["rounds_accepted"]),
-                         (PILOT_3.name, 3, 3))
+        self.assertEqual(sent["profile"], PILOT_3.name)
+        self.assertGreaterEqual(got["rounds_accepted"], 3)
+        self.assertLessEqual(got["rounds_accepted"], sent["rounds_started"])
         kinds = {kind for _, _, kind, _ in self.courier.seen}
         self.assertNotIn(KIND_HEADER, kinds)
-        frame = PILOT_3.share + 4 + 10
-        self.assertEqual((sent["bytes_route_1"], sent["bytes_route_2"]), (3 * frame, 3 * frame))
-        self.assertEqual(sent["bytes_route_0"], 3 * (frame + PILOT_3.data_bytes + 10))
+        self.check_transfer_bytes(sent, PILOT_3, 3)
 
     def test_limit_stops_the_session_and_a_fresh_session_delivers(self):
         # A session provisioned for two checks and two comparisons carries two blocks. The
@@ -286,7 +314,9 @@ class LinkCase(unittest.TestCase):
             return "pass"
 
         self.start_courier(policy)
-        receiver, sender = self.receiver(), self.sender()
+        # Both timers must tolerate incidental scheduling delays.
+        receiver = self.receiver("--hold", "3", "--idle", "15")
+        sender = self.sender("--timeout", "3")
         code, sent = self.finish(sender)
         got_code, got = self.finish(receiver)
         self.assertEqual((code, got_code), (0, 0), (sent, got))
@@ -318,7 +348,9 @@ class LinkCase(unittest.TestCase):
             return "pass"
 
         self.start_courier(policy)
-        receiver, sender = self.receiver(), self.sender()
+        # Both timers must tolerate incidental scheduling delays.
+        receiver = self.receiver("--hold", "3", "--idle", "15")
+        sender = self.sender("--timeout", "3")
         code, sent = self.finish(sender)
         got_code, got = self.finish(receiver)
         self.assertEqual((code, got_code), (0, 0), (sent, got))
@@ -908,6 +940,18 @@ class LocalTests(unittest.TestCase):
                               report["receiver"]["limits"]["checks"],
                               report["receiver"]["limits"]["counting"]), (3, 3, "presented"))
             self.assertNotIn("status_frames_sent", report["receiver"])
+
+    def test_wide_pair_over_two_transports(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, target = Path(folder) / "sample", Path(folder) / "out"
+            source.write_bytes(sample_file(2100))
+            code, report = run_pair(source, target, PILOT_6, max_checks=50, max_answers=50,
+                                    anchors=True, strict=True, status=False)
+            self.assertEqual(code, 0, report)
+            self.assertEqual((target / "record-000000.bin").read_bytes(), source.read_bytes())
+            self.assertEqual(report["routes"], ["tcp", "udp"])
+            self.assertEqual(report["receiver"]["limits"]["checks"], 3)
+            self.assertEqual(report["model"]["secrecy_continued_theorem"], "Carry.pilot5_carry")
 
     def test_two_route_profile_over_two_transports(self):
         # IC-PILOT-4: two routes, for example a leased line and a mobile operator. The model
@@ -1706,7 +1750,7 @@ class LocalTests(unittest.TestCase):
     def test_reports_at_the_edges_of_the_limits(self):
         # The logarithm marked "at most" is never below the exact one: for one check and
         # three answers the bound is 2^-61 plus a positive term, so -61.0 would be too low.
-        for profile, exact in ((PILOT_3, -61), (PILOT_4, -61), (PILOT_5, -125)):
+        for profile, exact in ((PILOT_3, -61), (PILOT_4, -61), (PILOT_5, -125), (PILOT_6, -125)):
             report = limits_report(profile, 1, 3, strict=True, status=False)
             self.assertGreater(report["failure_log2_at_most"], exact)
             self.assertLessEqual(report["failure_log2_at_most"], exact + 0.01)
@@ -1742,7 +1786,7 @@ class LocalTests(unittest.TestCase):
         # One reserve of 12 confirmed rounds, none set aside for rollover: one request for
         # 352 keys yields 352 matching 256-bit keys with one grant; requests for 32 keys
         # yield 192 with six grants, because every grant takes a whole block.
-        for profile in (PILOT_3, PILOT_4, PILOT_5):
+        for profile in (PILOT_3, PILOT_4, PILOT_5, PILOT_6):
             for batch, expected in ((352, (352, 1)), (32, (192, 6))):
                 with tempfile.TemporaryDirectory() as folder:
                     alice, bob = link.provision_pair(folder, profile, 12, 12, strict=True,

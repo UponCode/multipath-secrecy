@@ -13,6 +13,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from stream_rules import answer_action, at_least, receive_action
+
 
 FIRST_ROOT = 8
 PARENT_LIMIT = 1 << 31
@@ -29,7 +31,7 @@ CONTROL_VERSION = 2
 # Purposes 1 to 4 were the tickets and the receipts of kits 5.11 and 5.12, whose receipts were
 # cut differently; blocks with them are refused.
 PURPOSE_TICKET, PURPOSE_RECEIPT, PURPOSE_GRANT = 5, 6, 7
-ROLLOVER_CODES = {"IC-PILOT-3": 3, "IC-PILOT-4": 4, "IC-PILOT-5": 5}
+ROLLOVER_CODES = {"IC-PILOT-3": 3, "IC-PILOT-4": 4, "IC-PILOT-5": 5, "IC-PILOT-6": 6}
 ROLE_CODES = {"alice": 1, "bob": 2}
 RECEIPT_ATTEMPTS = 8           # receipt checks a waiting store allows before it gives up
 RECEIPT_HEAD = len(CONTROL_PREFIX) + 5 + 16    # the prefix, five codes, two session labels
@@ -95,8 +97,9 @@ PILOT_3 = Profile("IC-PILOT-3", 1024, True, True)
 PILOT_4 = Profile("IC-PILOT-4", 1024, True, True, routes=2)
 # Tags of 128 bits: the bounds are divided by 2^128 instead of 2^64.
 PILOT_5 = Profile("IC-PILOT-5", 1024, True, True, tag=16)
+PILOT_6 = Profile("IC-PILOT-6", 1024, True, True, routes=2, tag=16)
 PROFILES = {profile.name: profile
-            for profile in (PILOT_1, PILOT_2, PILOT_3, PILOT_4, PILOT_5)}
+            for profile in (PILOT_1, PILOT_2, PILOT_3, PILOT_4, PILOT_5, PILOT_6)}
 PROFILE = PILOT_1.name
 SEED_BYTES = PILOT_1.seed
 
@@ -259,7 +262,7 @@ MODEL_UNOBSERVED = ("one session with a preloaded shared secret, one direction; 
                     "route of each delivered attempt unread")
 # The special form of Carry.toeplitz_carry stated for each profile.
 CARRY_THEOREMS = {PILOT_3.name: "Carry.pilot3_carry", PILOT_4.name: "Carry.pilot4_carry",
-                  PILOT_5.name: "Carry.pilot5_carry"}
+                  PILOT_5.name: "Carry.pilot5_carry", PILOT_6.name: "Carry.pilot5_carry"}
 
 
 def risk_report(profile, max_checks, max_answers, strict=False):
@@ -310,7 +313,7 @@ def risk_report(profile, max_checks, max_answers, strict=False):
     else:
         report["secrecy_note"] = ("not stated for this profile: the secrecy theorems are "
                                   "proven for the profiles whose round tag is split across "
-                                  "the routes (IC-PILOT-3, IC-PILOT-4, IC-PILOT-5)")
+                                  "the routes (IC-PILOT-3, IC-PILOT-4, IC-PILOT-5, IC-PILOT-6)")
     if max_checks is None or max_answers is None:
         report["numbers"] = "none: without both session limits r and q are not fixed"
         return report
@@ -353,6 +356,7 @@ class EntropyPool:
     def __init__(self, path):
         self.db = sqlite3.connect(str(path), isolation_level=None)
         self.db.execute("PRAGMA synchronous=FULL")
+        self.db.execute("PRAGMA secure_delete=ON")
         with transaction(self.db):
             self.db.execute("CREATE TABLE IF NOT EXISTS pool"
                             " (id INTEGER PRIMARY KEY AUTOINCREMENT, bytes BLOB NOT NULL)")
@@ -415,8 +419,13 @@ def write_durably(path, text):
 
 def move_once(source, target):
     """Give a file its final name without ever replacing an existing file."""
-    os.link(str(source), str(target))
-    os.unlink(str(source))
+    # All callers stage in the destination directory. Windows rename refuses
+    # an existing target. POSIX rename would replace it, so keep link/unlink there.
+    if os.name == "nt":
+        os.rename(str(source), str(target))
+    else:
+        os.link(str(source), str(target))
+        os.unlink(str(source))
 
 
 def control_block(size, purpose, fields):
@@ -490,7 +499,8 @@ def staged(path):
 
 def provision(path, role, seed, direction="parity", profile=PILOT_1, session=bytes(8),
               max_checks=None, max_answers=None, anchor=None, strict=False, status=True,
-              opening=None, depth=0):
+              opening=None, depth=0, *, whole_batches=False, rotation_starts=None, session_cap=None,
+              stream=False, managed=False):
     """Create one fresh store. Existing stores must be reopened; never reseeded.
 
     `session` is a public eight-byte label shared by the two stores of one session.
@@ -513,6 +523,23 @@ def provision(path, role, seed, direction="parity", profile=PILOT_1, session=byt
             or any(limit is not None and (not isinstance(limit, int) or limit < 0)
                    for limit in (max_checks, max_answers))):
         raise ValueError("invalid provisioning input")
+    if type(managed) is not bool or (managed and not stream):
+        raise ValueError("managed state requires stream mode")
+    if type(stream) is not bool or (stream and session_cap is None):
+        raise ValueError("stream mode requires a bounded chain")
+    if session_cap is not None and (type(session_cap) is not int or rotation_starts is None
+                                    or not 0 <= depth < session_cap < 2**63):
+        raise ValueError("a bounded chain requires a start cap and an available session")
+    if rotation_starts is not None and (not whole_batches or type(rotation_starts) is not int
+                                        or not 4 <= rotation_starts < 2**63):
+        raise ValueError("rotation-first stores require a start cap of at least four")
+    if whole_batches and (profile != PILOT_6 or direction != "alice-to-bob" or not strict
+                          or status or anchor is None or max_checks is None or max_answers is None
+                          or len(session) != 8 or session == bytes(8)):
+        raise ValueError("batch stores require profile 6, a label, strict limits and an anchor")
+    if stream and (int.from_bytes(session, "big") + session_cap - depth > 2**64
+                   or int.from_bytes(session, "big") <= depth):
+        raise ValueError("invalid stream label interval")
     path = Path(path)
     with path.open("xb"):
         pass
@@ -520,6 +547,7 @@ def provision(path, role, seed, direction="parity", profile=PILOT_1, session=byt
     try:
         db = sqlite3.connect(str(path), isolation_level=None)
         db.execute("PRAGMA synchronous=FULL")
+        db.execute("PRAGMA secure_delete=ON")
         with transaction(db):
             db.execute("CREATE TABLE config (id INTEGER PRIMARY KEY CHECK(id=1), profile TEXT,"
                        " role TEXT, direction TEXT, generation INTEGER,"
@@ -556,6 +584,31 @@ def provision(path, role, seed, direction="parity", profile=PILOT_1, session=byt
                             ("closed", 0), ("locked", int(opening is not None)),
                             ("abandoned", 0), ("control", CONTROL_VERSION),
                             ("depth", depth), ("released", 0)])
+            if whole_batches:
+                # Marker 2 prevents older batch readers from bypassing the reservation.
+                db.execute("INSERT INTO options VALUES ('whole_batches', ?)",
+                           (4 if stream else 3 if session_cap is not None else
+                            1 if rotation_starts is None else 2,))
+                if stream:
+                    if managed:
+                        db.execute("CREATE TABLE recovery (name INTEGER PRIMARY KEY,"
+                                   " first BLOB NOT NULL, second BLOB NOT NULL)")
+                    identity = secrets.token_hex(16)
+                    db.execute("CREATE TABLE stream_identity (id INTEGER PRIMARY KEY CHECK(id=1),"
+                               " identity TEXT NOT NULL)")
+                    db.execute("INSERT INTO stream_identity VALUES (1, ?)", (identity,))
+                    db.execute("CREATE TABLE stream_repairs (seq INTEGER PRIMARY KEY,"
+                               " target INTEGER NOT NULL)")
+                    # 0 open, 1 frozen for one ticket, 2 awaiting trusted activation notice.
+                    phase = 2 if depth and role == "bob" else 0
+                    db.executemany("INSERT INTO options VALUES (?, ?)",
+                                   [("stream_phase", phase), ("outstanding", 0)])
+                if session_cap is not None:
+                    db.executemany("INSERT INTO options VALUES (?, ?)",
+                                   [("session_cap", session_cap), ("last_accepted", 0)])
+                if rotation_starts is not None:
+                    db.executemany("INSERT INTO options VALUES (?, ?)",
+                                   [("max_starts", rotation_starts), ("starts", 0)])
             if opening is not None:
                 # The one-time key and masks of the receipt and the session it must name.
                 db.execute("CREATE TABLE opening (id INTEGER PRIMARY KEY CHECK(id=1),"
@@ -569,7 +622,7 @@ def provision(path, role, seed, direction="parity", profile=PILOT_1, session=byt
                        " value BLOB NOT NULL, PRIMARY KEY (name, part))")
             db.execute("CREATE TABLE grants (name INTEGER PRIMARY KEY, frame BLOB NOT NULL)")
         if anchor is not None:
-            write_durably(anchor, "0")
+            write_durably(anchor, _anchor_text(identity if stream else None, 0))
     except BaseException:
         if db is not None:
             db.close()
@@ -640,13 +693,91 @@ def peek(path):
                 "new_anchor": move[3]}}
 
 
+def _anchor_text(identity, mark):
+    return str(mark) if identity is None else "stream1:%s:%d" % (identity, mark)
+
+
+def _anchor_id(db):
+    identity, = db.execute("SELECT identity FROM stream_identity WHERE id=1").fetchone()
+    if (type(identity) is not str or len(identity) != 32
+            or any(x not in "0123456789abcdef" for x in identity)):
+        raise RuntimeError("invalid stream identity")
+    return identity
+
+
+def _read_mark(path, identity):
+    try:
+        text = path.read_text(encoding="ascii")
+        if identity is None:
+            return int(text)
+        mark = int(text.split(":")[-1])
+        if not 0 <= mark < 2**63 or text != _anchor_text(identity, mark):
+            raise ValueError
+        return mark
+    except (OSError, ValueError):
+        raise RuntimeError("missing, mismatched or invalid anchor") from None
+
+
+def _publish_mark(path, identity, mark):
+    # A fixed scratch name could alias another provisioned file.
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent,
+                                     encoding="ascii", delete=False) as handle:
+        staging = Path(handle.name)
+        handle.write(_anchor_text(identity, mark))
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(str(staging), str(path))
+
+
+def recover_stream_anchor(store, anchor, *, role, session, depth):
+    """Offline only. All owners must be stopped. Never return an interrupted result."""
+    path = Path(anchor)
+    db = sqlite3.connect(Path(store).resolve().as_uri() + "?mode=rw", uri=True,
+                         isolation_level=None)
+    try:
+        db.execute("PRAGMA synchronous=FULL")
+        db.execute("PRAGMA secure_delete=ON")
+        with transaction(db):
+            if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+                raise RuntimeError("store integrity check failed")
+            opts = dict(db.execute("SELECT name, value FROM options"))
+            config = db.execute("SELECT role, session, profile FROM config WHERE id=1").fetchone()
+            target = opts.get("mark")
+            if (opts.get("whole_batches") != 4 or opts.get("anchor") != 1
+                    or type(role) is not str or role not in ("alice", "bob")
+                    or type(session) is not bytes or len(session) != 8
+                    or config != (role, session, PILOT_6.name)
+                    or type(depth) is not int or depth != opts.get("depth")
+                    or type(target) is not int or not 1 <= target < 2**63
+                    or not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                                      "AND name='stream_identity'").fetchone()):
+                raise RuntimeError("not the expected recoverable stream store")
+            identity = _anchor_id(db)
+            if _read_mark(path, identity) != target - 1:
+                raise RuntimeError("recovery requires exactly one missing anchor update")
+            # Fence even a handle whose write raised after its SQLite commit.
+            db.execute("UPDATE config SET generation=generation+1 WHERE id=1")
+            db.execute("INSERT INTO stream_repairs (target) VALUES (?)", (target,))
+        # The durable repair record is an intent. A crash here allows a logged retry.
+        with transaction(db):
+            if (db.execute("SELECT value FROM options WHERE name='mark'").fetchone() != (target,)
+                    or _read_mark(path, identity) != target - 1):
+                raise RuntimeError("store changed during recovery")
+            _publish_mark(path, identity, target)
+        return target
+    finally:
+        db.close()
+
+
 class Endpoint:
     """One owner per store. A successful reopen fences older handles."""
 
-    def __init__(self, path, anchor=None):
+    _batch_only = False
+
+    def __init__(self, path, anchor=None, *, minimum=0):
         self.db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=rw", uri=True,
                                   isolation_level=None)
-        self.pending = {}  # Only Alice waits. This map is deliberately volatile.
+        self.pending = {}  # Managed streams reload only unresolved control sends.
         # The anchor stands for a monotonic counter outside the store. The store keeps a
         # mark that grows with every open and every step that changes it, and the anchor
         # repeats the mark once the step is committed. A store whose mark is behind its
@@ -656,6 +787,7 @@ class Endpoint:
         self.mark = None
         try:
             self.db.execute("PRAGMA synchronous=FULL")
+            self.db.execute("PRAGMA secure_delete=ON")
             with transaction(self.db):
                 row = self.db.execute("SELECT profile, role, generation, round_key, data_key,"
                                       " direction, session FROM config WHERE id=1").fetchone()
@@ -680,6 +812,43 @@ class Endpoint:
                 self.limited = "limits" in tables
                 options = (dict(self.db.execute("SELECT name, value FROM options"))
                            if "options" in tables else {})
+                mode = options.get("whole_batches", 0)
+                self.rotation_starts = options.get("max_starts")
+                self.session_cap = options.get("session_cap")
+                self.stream = mode == 4
+                self.managed = self.stream and "recovery" in tables
+                self.anchor_id = (_anchor_id(self.db) if self.stream and
+                                  "stream_identity" in tables else None)
+                if mode in (3, 4):
+                    if (type(self.session_cap) is not int or type(options.get("depth")) is not int
+                            or not 0 <= options["depth"] < self.session_cap < 2**63
+                            or type(options.get("last_accepted")) is not int
+                            or not 0 <= options["last_accepted"] < PARENT_LIMIT):
+                        raise ValueError("invalid chain ledger")
+                elif self.session_cap is not None or "last_accepted" in options:
+                    raise ValueError("inconsistent chain marker")
+                if self.stream:
+                    phase, pending = options.get("stream_phase"), options.get("outstanding")
+                    label = int.from_bytes(self.session, "big")
+                    if (type(phase) is not int or phase not in (0, 1, 2)
+                            or (self.role == "alice" and phase != 0)
+                            or (phase == 2 and not options["depth"])
+                            or type(pending) is not int or not (pending == 0 or
+                                (self.role == "alice" and FIRST_ROOT <= pending < PARENT_LIMIT))
+                            or not options["depth"] < label
+                            or label + self.session_cap - options["depth"] > 2**64):
+                        raise ValueError("invalid stream ledger")
+                elif "stream_phase" in options or "outstanding" in options:
+                    raise ValueError("inconsistent stream marker")
+                if mode in (2, 3, 4):
+                    if (type(self.rotation_starts) is not int or not 4 <= self.rotation_starts < 2**63
+                            or type(options.get("starts")) is not int
+                            or not 0 <= options["starts"] <= self.rotation_starts):
+                        raise ValueError("invalid rotation start ledger")
+                elif self.rotation_starts is not None or "starts" in options:
+                    raise ValueError("inconsistent batch marker")
+                if mode not in ((1, 2, 3, 4) if self._batch_only else (0,)):
+                    raise ValueError("incompatible store interface")
                 self.strict = bool(options.get("strict", 0))
                 self.status = bool(options.get("status", 1))
                 self.closed = bool(options.get("closed", 0))
@@ -696,8 +865,22 @@ class Endpoint:
                                        "only together with it")
                 if self.anchor is not None and not options.get("anchor", 0):
                     raise RuntimeError("this store was provisioned without an anchor")
+                if self.managed and self.role == "alice":
+                    for i, first, second in self.db.execute("SELECT * FROM recovery"):
+                        if (i != pending or not 8 <= i <= 11 or self.pending
+                                or len(first) != 4 + profile.share or len(second) != len(first)
+                                or first[:4] != wire_id(i) or second[:4] != wire_id(i)):
+                            raise RuntimeError("invalid pending control send")
+                        raw = xor_bytes(first[4:4+profile.raw], second[4:4+profile.raw])
+                        self.pending[i] = Material.from_raw(raw, profile.block, profile.tag)
                 if self.anchor is not None:
-                    if self._anchored() > options["mark"]:
+                    if (type(minimum) is not int or minimum < 0 or type(options["mark"]) is not int
+                            or not at_least(options["mark"], minimum)):
+                        raise PermissionError("device mark predates controller checkpoint")
+                    anchored = self._anchored()
+                    if self.stream and anchored != options["mark"]:
+                        raise RuntimeError("stream store and external mark differ")
+                    if anchored > options["mark"]:
                         raise RuntimeError("store is older than its anchor: a restored copy "
                                            "is refused, provision a fresh session")
                     self.mark = options["mark"] + 1
@@ -712,18 +895,10 @@ class Endpoint:
             raise
 
     def _anchored(self):
-        try:
-            return int(self.anchor.read_text(encoding="ascii"))
-        except (OSError, ValueError) as exc:
-            raise RuntimeError("the anchor of this store is unavailable: %s" % exc) from None
+        return _read_mark(self.anchor, self.anchor_id)
 
     def _write_anchor(self):
-        staging = self.anchor.with_name(self.anchor.name + ".tmp")
-        with staging.open("w", encoding="ascii") as handle:
-            handle.write(str(self.mark))
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(str(staging), str(self.anchor))
+        _publish_mark(self.anchor, self.anchor_id, self.mark)
 
     def close(self):
         self.pending.clear()
@@ -804,7 +979,14 @@ class Endpoint:
             return row[0]
         return None
 
-    def _take_chunk(self, name):
+    def _take_chunk(self, name, *, purpose="data"):
+        if self.stream:
+            if not ((purpose == "local" and 12 <= name < PARENT_LIMIT)
+                    or (purpose == "ticket" and 8 <= name <= 11)):
+                raise SessionClosed("invalid use of a stream block")
+        elif self.session_cap is not None and self.depth + 1 < self.session_cap:
+            if purpose != "ticket" or not 8 <= name <= 11:
+                raise SessionClosed("only ticket operations are allowed in a control session")
         row = self.db.execute("SELECT value FROM chunks WHERE name=?", (name,)).fetchone()
         if row is not None:
             self.db.execute("DELETE FROM chunks WHERE name=?", (name,))
@@ -817,6 +999,13 @@ class Endpoint:
                             [(left, material.first), (right, material.second)])
         self.db.execute("INSERT INTO chunks VALUES (?, ?)", (name, material.chunk))
 
+    def _spend_start(self):
+        # Part of the same transaction as removing the parent. A timeout never refunds it.
+        result = self.db.execute("UPDATE options SET value=value+1 "
+                                 "WHERE name='starts' AND value<?", (self.rotation_starts,))
+        if result.rowcount != 1:
+            raise SessionLimit("start limit reached")
+
     def start(self, name, random_bytes=secrets.token_bytes):
         if self.role != "alice":
             raise ValueError("only Alice starts rounds")
@@ -828,6 +1017,13 @@ class Endpoint:
             pad = self._take_mask(name)
             if pad is None:
                 return None
+            if self.rotation_starts is not None:
+                self._spend_start()
+            if self.stream:
+                cur = self.db.execute("UPDATE options SET value=? WHERE name='outstanding' "
+                                      "AND value=0", (name,))
+                if cur.rowcount != 1:
+                    raise SessionClosed("unresolved stream attempt")
             count, wide = self.profile.routes, self.profile.tag
             width = self.profile.fresh
             sample = random_bytes(width)
@@ -857,8 +1053,58 @@ class Endpoint:
             else:
                 frames = RoundFrames(prefix + tag, tuple(prefix + share for share in shares))
             material = Material.from_raw(raw, self.profile.block, wide)
+            if self.managed and name < 12:
+                self.db.execute("INSERT INTO recovery VALUES (?,?,?)", (name, *frames.routes))
         self.pending[name] = material
         return frames
+
+    def _stream_receive(self, name, routes, claimed_tag):
+        # The caller has parsed one complete set and entered the device transaction.
+        floor, = self.db.execute(
+            "SELECT value FROM options WHERE name='last_accepted'").fetchone()
+        left, = self.db.execute("SELECT max_checks-checks FROM limits WHERE id=1").fetchone()
+        action = receive_action(floor, left, name, 1, 1)
+        if action == 0:
+            raise SessionLimit("session limit reached: max_checks")
+        self.db.execute("UPDATE limits SET checks=checks+1 WHERE id=1")
+        if action == 1:
+            return None
+        row = self.db.execute("SELECT value FROM masks WHERE name=?", (name,)).fetchone()
+        raw = xor_bytes(routes[0][1], routes[1][1])
+        valid = row is not None and hmac.compare_digest(self.round_hash.tag(row[0], raw), claimed_tag)
+        action = receive_action(floor, left, name, int(row is not None), int(valid))
+        if action >= 2:
+            self._take_mask(name)
+        if action != 3:
+            return None
+        material = Material.from_raw(raw, self.profile.block, self.profile.tag)
+        self._grant(name, material)
+        self.db.execute("UPDATE options SET value=? WHERE name='last_accepted'", (name,))
+        ack = wire_id(name) + material.ack
+        if self.managed and name < 12:
+            self.db.execute("INSERT INTO recovery VALUES (?,?,?)", (name, ack, b""))
+        return ack
+
+    def _stream_answer(self, name, echo):
+        left, = self.db.execute("SELECT max_answers-answers FROM limits WHERE id=1").fetchone()
+        if not answer_action(left, 0):
+            raise SessionLimit("session limit reached: max_answers")
+        self.db.execute("UPDATE limits SET answers=answers+1 WHERE id=1")
+        material = self.pending.get(name)
+        match = material is not None and hmac.compare_digest(echo, material.ack)
+        action = answer_action(left, int(material is not None), int(match))
+        if action >= 2:
+            self.pending.pop(name)
+            if self.managed and name < 12:
+                self.db.execute("DELETE FROM recovery WHERE name=?", (name,))
+        if action != 3:
+            return False
+        cur = self.db.execute("UPDATE options SET value=0 WHERE name='outstanding' AND value=?",
+                              (name,))
+        if cur.rowcount != 1:
+            raise SessionClosed("stream attempt changed")
+        self._grant(name, material)
+        return True
 
     def receive_round(self, frames):
         if self.role != "bob":
@@ -883,12 +1129,25 @@ class Endpoint:
         if any(route_name != name for route_name, _ in routes):
             raise ValueError("inconsistent round identifiers")
         with self._step():
+            if self.stream and self.db.execute(
+                    "SELECT value FROM options WHERE name='stream_phase'").fetchone()[0]:
+                raise SessionClosed("stream receiver is not active")
+            if self.stream:
+                return self._stream_receive(name, routes, claimed_tag)
             if self.strict:
                 # Strict counting: every complete set given to the receiver is one unit of
                 # the model's `r`, whether or not a mask is left to check it with.
                 self._spend("checks", "max_checks")
+            if self.session_cap is not None:
+                last, = self.db.execute(
+                    "SELECT value FROM options WHERE name='last_accepted'").fetchone()
+                if name <= last:
+                    # A late frame still spends a check, but cannot open an older slot.
+                    return None
             pad = self._take_mask(name)
             if pad is None:
+                # An ordinary refusal: the strict check above stays spent, nothing else
+                # changes and no ACK is formed. The receiver keeps serving other names.
                 return None
             # One tag check of the model's bound; at the limit the step is refused whole and
             # the mask stays where it was.
@@ -901,6 +1160,8 @@ class Endpoint:
                 return None
             material = Material.from_raw(raw, self.profile.block, self.profile.tag)
             self._grant(name, material)
+            if self.session_cap is not None:
+                self.db.execute("UPDATE options SET value=? WHERE name='last_accepted'", (name,))
             return wire_id(name) + material.ack
 
     def confirm(self, frame):
@@ -909,6 +1170,8 @@ class Endpoint:
         self._live()
         name, echo = parse_frame(frame, self.profile.tag)
         with self._step():
+            if self.stream:
+                return self._stream_answer(name, echo)
             if self.strict:
                 # Strict counting: every confirmation frame given to the sender is one unit
                 # of the model's `q`, whether or not anybody waits for it.
@@ -938,9 +1201,11 @@ class Endpoint:
     # identifiers and grants do, and both are public.
 
     def _supplies(self):
+        if self.stream or (self.session_cap is not None and self.depth + 1 < self.session_cap):
+            raise SessionClosed("grants disabled in this session")
         if (self.profile.name not in ROLLOVER_CODES or self.control < CONTROL_VERSION
                 or self.direction != "alice-to-bob"):
-            raise ValueError("key supply is defined for IC-PILOT-3, IC-PILOT-4 and IC-PILOT-5, "
+            raise ValueError("key supply is defined for IC-PILOT-3, IC-PILOT-4, IC-PILOT-5 and IC-PILOT-6, "
                              "in sessions of mode alice-to-bob whose stores may reserve "
                              "control blocks")
         self.db.execute("CREATE TABLE IF NOT EXISTS grants (name INTEGER PRIMARY KEY,"
@@ -986,7 +1251,7 @@ class Endpoint:
         cut, = self.db.execute("SELECT count(*) FROM supplied").fetchone()
         while cut < count and not self.closed:
             whole = [name for name, in self.db.execute("SELECT name FROM chunks ORDER BY name")
-                     if self._sends(name)]
+                     if self._sends(name) and (self.rotation_starts is None or name > 10)]
             batch = min(-(-(count - cut) // per_key), GRANT_NAMES, len(whole) - 1)
             if batch < 1:
                 break           # A grant needs a key to cut and one more to carry it.
@@ -1020,7 +1285,7 @@ class Endpoint:
                 return [], []           # In this mode Bob sends under no key.
             return self._issue(count)
 
-    def _accept(self, frame):
+    def _read_grant(self, frame):
         """Bob: check a grant by its tag and cut the data keys it names. The key that carried
         the frame is spent by the check, whatever its result."""
         block = self.profile.block
@@ -1044,7 +1309,10 @@ class Endpoint:
                 or not 1 <= count <= GRANT_NAMES or any(fields[11 + 4 * count:])
                 or names != sorted(set(names)) or any(self._sends(name) for name in names)):
             return
-        for name in names:
+        return names
+
+    def _accept(self, frame):
+        for name in self._read_grant(frame) or ():
             self._cut(name)     # A key that is not here whole is skipped.
 
     def _fetch(self, identifiers):
@@ -1109,7 +1377,7 @@ class Endpoint:
 
     def _seed_keys(self, issuer):
         if self.profile.name not in ROLLOVER_CODES:
-            raise ValueError("rollover is defined for IC-PILOT-3, IC-PILOT-4 and IC-PILOT-5")
+            raise ValueError("rollover is defined for IC-PILOT-3, IC-PILOT-4, IC-PILOT-5 and IC-PILOT-6")
         if self.control < CONTROL_VERSION:
             raise ValueError("this store was provisioned by an earlier version, whose partner "
                              "may not reserve control blocks; provision a new pair")
@@ -1160,6 +1428,9 @@ class Endpoint:
         new_anchor = None if new_anchor is None else Path(os.path.abspath(str(new_anchor)))
         if self.anchor is not None and new_anchor == Path(os.path.abspath(str(self.anchor))):
             raise ValueError("the new store needs an anchor of its own")
+        if new_anchor is not None and len({
+                new_store, new_anchor, staged(new_store), staged(new_anchor)}) != 4:
+            raise ValueError("new store, anchor and staging paths must be distinct")
         for path in (new_store, new_anchor):
             if path is not None and (path.exists() or staged(path).exists()):
                 raise FileExistsError("the new store or its anchor already exists: %s" % path)
@@ -1176,13 +1447,17 @@ class Endpoint:
             "SELECT max_checks, max_answers FROM limits WHERE id=1").fetchone()
         provision(staged(new_store), self.role, seed, self.direction, self.profile, label,
                   limits[0], limits[1], None if new_anchor is None else staged(new_anchor),
-                  self.strict, self.status, opening=opening, depth=self.depth + 1)
+                  self.strict, self.status, opening=opening, depth=self.depth + 1,
+                  whole_batches=self._batch_only, rotation_starts=self.rotation_starts,
+                  session_cap=self.session_cap, stream=self.stream, managed=self.managed)
 
     def _remember(self, role, label, identifiers, document, digest, new_store, new_anchor):
         self.db.execute("CREATE TABLE IF NOT EXISTS transition (id INTEGER PRIMARY KEY"
                         " CHECK(id=1), role TEXT NOT NULL, new_session BLOB NOT NULL,"
                         " identifiers TEXT NOT NULL, document BLOB NOT NULL,"
                         " digest BLOB NOT NULL, new_store TEXT NOT NULL, new_anchor TEXT)")
+        if self.managed:
+            self.db.execute("DELETE FROM recovery")
         self.db.execute("INSERT INTO transition VALUES (1, ?, ?, ?, ?, ?, ?, ?)",
                         (role, label, " ".join(identifiers), document, digest,
                          str(new_store), None if new_anchor is None else str(new_anchor)))
@@ -1196,6 +1471,8 @@ class Endpoint:
         for path in (anchor, store):
             if path is not None and staged(path).exists():
                 if path.exists():
+                    if not staged(path).samefile(path):
+                        raise FileExistsError("conflicting target for a staged transition")
                     staged(path).unlink()
                 else:
                     move_once(staged(path), path)
@@ -1216,12 +1493,19 @@ class Endpoint:
                 "new_store": record["new_store"], "new_anchor": record["new_anchor"],
                 "depth": self.depth + 1}
 
-    def _ticket(self, label, names, carrier, key):
+    def _successor(self, identifiers):
+        if self.stream:
+            if self.depth + 1 >= self.session_cap:
+                raise SessionLimit("terminal stream session")
+            return (int.from_bytes(self.session, "big") + 1).to_bytes(8, "big")
+        return next_label(identifiers)
+
+    def _ticket(self, label, names, carrier, key, issuer=None):
         """The ticket frame: a control block that names the transition, sealed under the data
         key `carrier` like any block."""
         block = self.profile.block
         text = control_block(block, PURPOSE_TICKET, bytes(
-            [ROLLOVER_CODES[self.profile.name], ROLE_CODES[self.role]])
+            [ROLLOVER_CODES[self.profile.name], ROLE_CODES[issuer or self.role]])
             + self.session + label + bytes([len(names)])
             + b"".join(name.to_bytes(4, "big") for name in names))
         cipher = xor_bytes(text, key[:block])
@@ -1250,6 +1534,12 @@ class Endpoint:
         pair needs new provisioning."""
         with self._step():
             record = self._record()
+        if self.session_cap is not None and (again or self.depth + 1 >= self.session_cap):
+            raise SessionLimit("bounded session cannot issue this ticket")
+        if self.stream:
+            with self._step():
+                if self.db.execute("SELECT value FROM options WHERE name='outstanding'").fetchone()[0]:
+                    raise SessionClosed("unresolved stream position")
         if record is not None:
             if record["role"] != "issuer":
                 raise SessionClosed("this session was closed by taking a ticket")
@@ -1277,16 +1567,20 @@ class Endpoint:
                     self.db.execute("DELETE FROM intent")
                     return None
                 names = [name for name, _ in rows[:count]]
+                if self.rotation_starts is not None and names != [8, 9, 10]:
+                    raise ValueError("reserved rotation prefix unavailable")
                 seed, key, masks = receipt_cut(self.profile, b"".join(
                     value[:self.profile.block] for _, value in rows[:count]))
                 carrier, carrier_key = rows[count]
+                if self.session_cap is not None and carrier != 11:
+                    raise ValueError("missing designated carrier")
                 identifiers = ["%s-%08x" % (self.session.hex(), name) for name in names]
-                label = next_label(identifiers)
+                label = self._successor(identifiers)
                 ticket = self._ticket(label, names, carrier, carrier_key)
                 self._new_store(new_store, new_anchor, seed, label,
                                 opening=(key, masks, self.session))
                 for name, _ in rows[:count + 1]:
-                    self._take_chunk(name)
+                    self._take_chunk(name, purpose="ticket")
                 self._remember("issuer", label, identifiers, ticket,
                                hashlib.sha256(ticket).digest(), new_store, new_anchor)
         except BaseException:
@@ -1345,6 +1639,13 @@ class Endpoint:
         ticket = bytes(ticket)      # The frame checked below is the frame that is recorded.
         with self._step():
             record = self._record()
+        if self.session_cap is not None and self.depth + 1 >= self.session_cap:
+            raise SessionLimit("terminal session cannot take a ticket")
+        if self.stream:
+            with self._step():
+                if self.db.execute(
+                        "SELECT value FROM options WHERE name='stream_phase'").fetchone()[0] != 1:
+                    raise SessionClosed("receiver must be frozen")
         if record is not None:
             if record["role"] != "taker":
                 raise SessionClosed("this session was closed by handing its keys out")
@@ -1367,12 +1668,22 @@ class Endpoint:
 
         try:
             with self._step():
-                chunk = self._take_chunk(carrier)
+                if self.session_cap is not None and carrier != 11:
+                    return refused("wrong carrier for this transition")
+                if self.rotation_starts is not None and carrier <= 10:
+                    return refused("reserved rotation prefix")
+                chunk = self._take_chunk(carrier, purpose="ticket")
                 if chunk is None:
                     return refused("the key of the ticket is not here: unknown, or spent by "
                                    "an earlier check")
+                if self.stream:
+                    expected = self._ticket(self._successor([]), [8, 9, 10], 11, chunk,
+                                            issuer="alice")
+                    if not hmac.compare_digest(expected, ticket):
+                        return refused("noncanonical stream ticket", True)
                 cipher, claimed = payload[:block], payload[block:]
-                if not hmac.compare_digest(self.data_hash.tag(chunk[block:], cipher), claimed):
+                if not self.stream and not hmac.compare_digest(
+                        self.data_hash.tag(chunk[block:], cipher), claimed):
                     return refused("the tag of the ticket is wrong")
                 text = xor_bytes(cipher, chunk[:block])
                 head = len(CONTROL_PREFIX)
@@ -1380,7 +1691,7 @@ class Endpoint:
                 names = [int.from_bytes(fields[19 + 4 * index:23 + 4 * index], "big")
                          for index in range(count)]
                 identifiers = ["%s-%08x" % (self.session.hex(), name) for name in names]
-                label = next_label(identifiers)
+                label = self._successor(identifiers)
                 if (text[:head] != CONTROL_PREFIX or text[head] != CONTROL_VERSION
                         or text[head + 1] != PURPOSE_TICKET
                         or fields[0] != ROLLOVER_CODES[self.profile.name]
@@ -1389,6 +1700,8 @@ class Endpoint:
                         or any(fields[19 + 4 * count:])
                         or names != sorted(set(names)) or any(self._sends(n) for n in names)):
                     return refused("the block is not a ticket of this session and version")
+                if self.rotation_starts is not None and names != [8, 9, 10]:
+                    return refused("unexpected rotation prefix")
                 chunks = [self.db.execute("SELECT value FROM chunks WHERE name=?",
                                           (name,)).fetchone() for name in names]
                 if any(row is None for row in chunks):
@@ -1400,7 +1713,7 @@ class Endpoint:
                     self.profile, other, self.session, label, seed))
                 self._new_store(new_store, new_anchor, seed, label)
                 for name in names:
-                    self._take_chunk(name)
+                    self._take_chunk(name, purpose="ticket")
                 self._remember("taker", label, identifiers, receipt,
                                hashlib.sha256(ticket).digest(), new_store, new_anchor)
         except BaseException:
@@ -1649,9 +1962,10 @@ class Endpoint:
                     writer.flush()
                     os.fsync(writer.fileno())
                 try:
-                    os.link(str(staging), str(target))
-                finally:
-                    staging.unlink()
+                    move_once(staging, target)
+                except BaseException:
+                    staging.unlink(missing_ok=True)
+                    raise
             with self._step():
                 self.db.execute("UPDATE config SET consumed=?, published=? WHERE id=1",
                                 (index, number + 1))
@@ -1759,7 +2073,8 @@ def transfer_file(source, destination, profile=PILOT_1):
             if sent_digest.digest() != received_digest.digest():
                 raise RuntimeError("file digests differ")
             # Atomic no-clobber publication in the destination directory.
-            os.link(str(staging), str(destination))
+            move_once(staging, destination)
+            staging = None
         finally:
             a.close()
             b.close()

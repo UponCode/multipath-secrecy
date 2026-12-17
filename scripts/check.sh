@@ -8,7 +8,7 @@
 #      line.
 #   4. Reference frames from Lean are compared with the stored ones and with the Python code.
 #   5. Bench of two processes with three routes: delivery and failure scenarios.
-#   6. The Lean reference receiver of IC-PILOT-3 (the stream of windows `Landing.windows`) and
+#   6. The Lean reference receiver of IC-PILOT-3 and IC-PILOT-6 (the stream of windows `Landing.windows`) and
 #      the Python receiver on the same envelopes;
 #      the JavaScript implementation, if node is present, on the full sets of the cases
 #      without a limit. A test, not a proof about the Python or JavaScript programs.
@@ -34,6 +34,13 @@ MODS="${ARGS%% -- *}"
 NAMES="${ARGS#* -- }"
 COUNT="$(printf '%s\n' "$NAMES" | wc -w | tr -d ' ')"
 echo "Public theorems: $COUNT"
+# The main results of the fixture must be among the exported theorems.
+for T in fixture_all fixture_bound fixture_four_epochs fixture_link fixture_slack_small; do
+  case " $NAMES " in
+    *".Host.Dispatch.$T "*) ;;
+    *) echo "Missing from the export: $T"; exit 1 ;;
+  esac
+done
 cat > .lake/audit/nanoda.json <<'EOF'
 {
   "export_file_path": "export.ndjson",
@@ -83,6 +90,7 @@ PY=python3
 if ! "$PY" -c 'import sys; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&1; then
   PY=python
 fi
+"$PY" -B scripts/check_rules.py
 lake env lean --run pilot/Vectors.lean | "$PY" -B pilot/test_pilot.py --from-lean
 
 echo "== 5. Two processes, three routes: delivery, delays, restarts, corruption"
@@ -91,4 +99,23 @@ echo "== 5. Two processes, three routes: delivery, delays, restarts, corruption"
 echo "== 6. The Lean reference receiver against the Python receiver on the same bytes"
 "$PY" -B pilot/test_receiver.py
 
+echo "== 7. Whole-batch interface and session rotation"
+"$PY" -B pilot/test_core.py
+echo "== 8. Lost attempts, reserved blocks and lifetime accounting"
+"$PY" -B pilot/test_lifetime.py
+echo "== 9. Bounded transitions and public document bytes"
+"$PY" -B pilot/test_documents.py
+echo "== 10. Streaming issuance and rotation"
+"$PY" -B pilot/test_stream.py
+echo "== 11. Controller and interrupted store operations"
+"$PY" -B pilot/test_management.py
+echo "== 12. Policy checkpoints, prefix recovery and stream post-states"
+"$PY" -B pilot/test_epoch.py
+"$PY" -B pilot/check_stream.py --count 100
+echo "== 13. Site publication and managed histories"
+"$PY" -B pilot/test_publication.py
+"$PY" -B pilot/check_stream.py --managed --count 100
+"$PY" -B pilot/check_publication.py
+echo "== 14. The translated controller beside the Python controller"
+"$PY" -B pilot/check_host.py --count 6 --length 80
 echo "== Check passed"

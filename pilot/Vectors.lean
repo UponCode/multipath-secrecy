@@ -223,10 +223,11 @@ private def ruleVectors : Json :=
 /-- Everything about the rollover: the layout for 64- and 128-bit tags and the key rule. -/
 private def rolloverVector : Json :=
   Json.mkObj [("layout3", layoutVector "IC-PILOT-3" 8 3 880 3),
-    ("layout5", layoutVector "IC-PILOT-5" 16 4 720 5), ("rule", ruleVectors)]
+    ("layout5", layoutVector "IC-PILOT-5" 16 4 720 5),
+    ("layout6", layoutVector "IC-PILOT-6" 16 4 720 6), ("rule", ruleVectors)]
 
 /-- Preload order in all profiles: the data hash key, the round hash key, eight masks. Profiles
-`IC-PILOT-3` and `IC-PILOT-4` are preloaded the same way as `IC-PILOT-2`. In `IC-PILOT-5` the
+`IC-PILOT-3` and `IC-PILOT-4` are preloaded the same way as `IC-PILOT-2`. In `IC-PILOT-5` and `IC-PILOT-6` the
 hash keys and masks are longer: the tag takes 128 bits. -/
 def vectors : Except String Json := do
   let p1 ← profile "IC-PILOT-1" false 256 64 2 (AuthRound.bitHash (matrix 512 2048))
@@ -239,7 +240,9 @@ def vectors : Except String Json := do
     (Toeplitz.hash 64 (keyBits (8192 + 63) 0)) 2096
   let p5 ← profile "IC-PILOT-5" true 8192 128 2 (Toeplitz.hash 128 (keyBits (8704 + 127) 1040))
     (Toeplitz.hash 128 (keyBits (8192 + 127) 0)) 2144
-  return Json.mkObj [("profiles", toJson [p1, p2, p3, p4, p5]), ("records", recordVectors),
+  let p6 ← profile "IC-PILOT-6" true 8192 128 1 (Toeplitz.hash 128 (keyBits (8704 + 127) 1040))
+    (Toeplitz.hash 128 (keyBits (8192 + 127) 0)) 2144
+  return Json.mkObj [("profiles", toJson [p1, p2, p3, p4, p5, p6]), ("records", recordVectors),
     ("rollover", rolloverVector)]
 
 end PilotVectors

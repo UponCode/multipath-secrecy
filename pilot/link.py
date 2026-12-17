@@ -1,4 +1,4 @@
-"""Two separate processes and three transport inputs for the IC pilot. Python 3.8+.
+"""Two separate processes and two or three transport inputs for the IC pilot. Python 3.8+.
 
     python -B pilot/link.py run --file SOURCE --out DIRECTORY
     python -B pilot/link.py provision DIRECTORY
@@ -13,11 +13,11 @@
 
 A route is `tcp:HOST:PORT`, `udp:HOST:PORT` or `dir:PATH`. Route 0 must carry frames both ways
 (`tcp` or `dir`): it takes the public header, the data frames and the confirmations. Each of
-the three routes takes one share of every round. In a veiled profile (`IC-PILOT-3`) there is no
+the configured routes takes one share of every round. In a veiled profile (`IC-PILOT-3`) there is no
 public header: every route frame carries a share of the round value and a share of its tag.
 
 Rounds and data need not go together. `fill` runs rounds and keeps the data keys they produce;
-`send` and `receive` given a single route spend those keys and start no round, so the three
+`send` and `receive` given a single route spend those keys and start no round, so all
 routes are needed only while the reserve is filled. `reserve` shows what is left.
 """
 
@@ -870,7 +870,7 @@ def key_supply_state(store, role):
     seen = peek(store)
     if (seen["profile"] not in ROLLOVER_CODES or seen["control_version"] < CONTROL_VERSION
             or seen["mode"] != "alice-to-bob"):
-        raise ValueError("key supply is defined for IC-PILOT-3, IC-PILOT-4 and IC-PILOT-5, "
+        raise ValueError("key supply is defined for IC-PILOT-3, IC-PILOT-4, IC-PILOT-5 and IC-PILOT-6, "
                          "in sessions of mode alice-to-bob provisioned by a kit from 5.13")
     if seen["role"] != role:
         raise ValueError("this store is Alice's: it hands keys out (keys --count N) and "
@@ -1333,7 +1333,7 @@ ROLLOVER_THEOREM = ("Lean (Rollover.%s), for a model of these rules: the first s
                     "(Rollover.sessions_tilt): 60r + 10q + 1 for every session that rolls "
                     "over, 19r + 3q for the last one. ")
 ROLLOVER_NAMES = {"IC-PILOT-3": "pilot3_rollover", "IC-PILOT-4": "pilot3_rollover",
-                  "IC-PILOT-5": "pilot5_rollover"}
+                  "IC-PILOT-5": "pilot5_rollover", "IC-PILOT-6": "pilot5_rollover"}
 # The statement above compares two streams. How often something forged is accepted anywhere
 # in the chain is a separate statement of the model.
 ROLLOVER_BAD = ("Forgery has its own bound (ChainBad.%s): the probability that in one of two "
@@ -1344,7 +1344,7 @@ ROLLOVER_BAD = ("Forgery has its own bound (ChainBad.%s): the probability that i
                 "60r + 10q + 1 for every session that rolls over and 11r + 2q for the last "
                 "one (ChainBad.chain_bad). ")
 BAD_NAMES = {"IC-PILOT-3": "pilot3_chain_bad", "IC-PILOT-4": "pilot3_chain_bad",
-             "IC-PILOT-5": "pilot5_chain_bad"}
+             "IC-PILOT-5": "pilot5_chain_bad", "IC-PILOT-6": "pilot5_chain_bad"}
 ROLLOVER_LIMITS = ("Not a theorem: that this Python code implements that model; tests and "
                    "Lean-computed vectors check the names of the keys, the byte cut and the "
                    "receipt. Readings of the model that are arguments, not lemmas: the text "
@@ -1613,13 +1613,13 @@ def demo(out_dir, rounds=6):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Two-process IC pilot with three routes")
+    parser = argparse.ArgumentParser(description="Two-process IC pilot with two or three routes")
     commands = parser.add_subparsers(dest="command", required=True)
     pair = commands.add_parser("run", help="provision, start both processes, compare files")
     pair.add_argument("--file", type=Path, required=True)
     pair.add_argument("--out", type=Path, required=True)
     pair.add_argument("--profile", choices=sorted(PROFILES), default=PILOT_3.name)
-    pair.add_argument("--route", action="append", help="three routes; default tcp, udp, dir")
+    pair.add_argument("--route", action="append", help="one per route (two or three), default TCP, UDP and optional directory")
     setup = commands.add_parser("provision", help="create alice.sqlite and bob.sqlite")
     setup.add_argument("folder", type=Path)
     setup.add_argument("--profile", choices=sorted(PROFILES), default=PILOT_3.name)
@@ -1702,7 +1702,7 @@ def main():
     sender.add_argument("--store", type=Path, required=True)
     sender.add_argument("--file", type=Path, required=True)
     sender.add_argument("--route", action="append", required=True,
-                        help="three routes, or one to spend the reserve without rounds")
+                        help="all profile routes, or one to spend the reserve without rounds")
     sender.add_argument("--reserve-only", action="store_true",
                         help="start no round: use only the data keys already in the store")
     sender.add_argument("--timeout", type=float, default=2.0)
