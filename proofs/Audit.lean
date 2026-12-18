@@ -233,6 +233,24 @@ import Fixture.FixAll
 import Fixture.Link
 import Fixture.Numbers
 import Fixture.Status
+import Fixture.NBase
+import Fixture.NClient
+import Fixture.NStep0
+import Fixture.NStep1
+import Fixture.NStep2
+import Fixture.NStep3
+import Fixture.NStep4
+import Fixture.NStep5
+import Fixture.NLast
+import Fixture.NBoot
+import Fixture.NChain
+import Fixture.NEpoch
+import Fixture.NEpochL
+import Fixture.NHost
+import Fixture.NGame
+import Fixture.NSim
+import Fixture.NFinal
+import Fixture.NStatus
 
 /-!
 # Axiom audit
@@ -289,7 +307,7 @@ def projectModules : List Name :=
     `Fixture.GamePlan, `Fixture.GameEpoch, `Fixture.Bridge, `Fixture.Outs, `Fixture.SimBase,
     `Fixture.Bnd0, `Fixture.Bnd1, `Fixture.Bnd2, `Fixture.SimStep, `Fixture.SimAll,
     `Fixture.HostAll, `Fixture.GameOk, `Fixture.FixAll, `Fixture.Link, `Fixture.Numbers,
-    `Fixture.Status]
+    `Fixture.Status, `Fixture.NBase, `Fixture.NClient, `Fixture.NStep0, `Fixture.NStep1, `Fixture.NStep2, `Fixture.NStep3, `Fixture.NStep4, `Fixture.NStep5, `Fixture.NLast, `Fixture.NBoot, `Fixture.NChain, `Fixture.NEpoch, `Fixture.NEpochL, `Fixture.NHost, `Fixture.NGame, `Fixture.NSim, `Fixture.NFinal, `Fixture.NStatus]
 
 /-- The allowed axioms. The list is not extended. -/
 def allowedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]

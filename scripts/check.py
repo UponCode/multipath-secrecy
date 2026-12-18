@@ -49,7 +49,8 @@ def main():
     print("Public theorems:", len(names), flush=True)
     # The main results of the fixture must be among the exported theorems.
     final = ("fixture_all", "fixture_bound", "fixture_four_epochs", "fixture_link",
-             "fixture_slack_small")
+             "fixture_slack_small", "fixtureN_all", "fixtureN_bound", "fixtureN_link",
+             "epoch_slack_small")
     missing = [t for t in final if not any(n.endswith(".Host.Dispatch." + t) for n in names)]
     if missing:
         raise RuntimeError("missing from the export: " + " ".join(missing))

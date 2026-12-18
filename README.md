@@ -5,7 +5,7 @@ over several routes and use them to send data, with information-theoretic bounds
 a computationally unbounded adversary under the assumptions of the model: the devices share a
 preloaded secret; their secret randomness is uniform, independent and unknown to the adversary; in
 every attempt at least one of the `m + 1` routes is not observed; and the adversary is limited to
-the moves and budgets of the game (see below). The repository contains the Lean development (234
+the moves and budgets of the game (see below). The repository contains the Lean development (252
 modules and an axiom audit, Lean 4.36.0, no Mathlib), a byte-level specification of the wire
 profiles, a reference bench in Python with a second implementation in JavaScript, and test vectors
 generated from the Lean definitions. All bounds are stated as exact inequalities between counts
@@ -21,12 +21,16 @@ route sees: that route's frames, the answers and the published documents (`fixtu
 every such test, the probability that it accepts the run differs from the probability for the
 ideal side of the game by at most `2ε < 2^-121`, where
 `ε = 4 (13/2^128 + 6/2^8704 + 8/2^512)` (`fixture_bound`, `fixture_four_epochs`,
-`fixture_slack_small`). The client, its schedule of delivery, the observed route and the
-absence of storage faults are fixed. The statement is about the Lean translation and the Lean
+`fixture_slack_small`). The client, its schedule of delivery, the observed route, the
+identifier tokens and the absence of storage faults are fixed. The statement is about the Lean translation and the Lean
 byte functions, not about CPython or SQLite, and the bound compares two experiments; it is not
 the probability that a device or a key is compromised. The proofs are in `proofs/Fixture/`;
 [SOUNDNESS §3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client) states the result and its
-scope.
+scope. [SOUNDNESS §3.29](SOUNDNESS.md#329-any-admissible-number-of-epochs-of-the-fixed-client) states it for a pair provisioned with
+any admissible session cap `n`, from 1 to about `4.4 · 10^17`: the client then runs `n`
+epochs, and the bound is `2ε_n < n · 2^-123` with `ε_n = n (13/2^128 + 6/2^8704 + 8/2^512)`
+(`fixtureN_all`, `fixtureN_link`, `fixtureN_bound`, `epoch_slack_small`; proofs in
+`proofs/Fixture/N*.lean`).
 
 One result about the executable reference receiver concerns a full reserve of eight
 root sendings (`Octet.pilot3_eight`). Assume one secret uniform hash key and eight independent
@@ -90,7 +94,8 @@ The newest result has its own scale and is not of the `2^(w+1)` form above (name
 | Theorem | Meaning in plain words | Bound |
 | --- | --- | --- |
 | `fixture_all`, `fixture_link` | Four epochs of the translated controller under the fixed client of `Online.lean`: for every key and random tape, `check` passes at every epoch boundary (no refused round, no alarm), the run finishes, every test of the network log of route `false` has the value of the real side of `byteMachine`, and the issued identifiers are distinct. | pointwise equality, no bound |
-| `fixture_bound`, `fixture_four_epochs`, `fixture_slack_small` | The same client: the probability that a test accepts the network log of the controller and the probability for the ideal side of `byteMachine`, over a uniform seed and tape. Two proofs, through `four_epochs` and through `online_privacy`. | `H ≤ I + ε`, `I ≤ H + 2ε`, `2ε < 2^-121` |
+| `fixture_bound`, `fixture_four_epochs`, `fixture_slack_small` | The same client: the probability that a test accepts the network log of the controller and the probability for the ideal side of `byteMachine`, over a uniform seed and tape. Two compositions, through `four_epochs` and through `online_privacy`. | `H ≤ I + ε`, `I ≤ H + 2ε`, `2ε < 2^-121` |
+| `fixtureN_all`, `fixtureN_link`, `fixtureN_bound`, `epoch_slack_small` | The same results for a pair provisioned with session cap `n` and a client that runs all `n` epochs, for every admissible `n` (`Adm n`: from 1 to `439208192231179800`, so that every request serial stays below `2^63`). One proof, through `online_privacy`. | pointwise equality; `H ≤ I + ε_n`, `I ≤ H + 2ε_n`, `2ε_n < n · 2^-123` |
 
 `γ` is the coefficient of the added term `γ/2^(w+1)` for a receipt named before its issue; it
 satisfies `2·a·2^(w+1) ≤ γ·2^κ`, where `a` bounds the number of guesses and the receipt mask has
@@ -118,10 +123,12 @@ the adversary without saying so in a hypothesis.
 
 ## What is not claimed
 
-There is no whole-program proof for Python or JavaScript. The four-epoch result of
-[SOUNDNESS §3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client) is about the Lean translation
-of the controller with the Lean byte functions, for one fixed client without storage faults; it
-does not cover other clients, an adversary that controls delivery, restarts or more epochs, and
+There is no whole-program proof for Python or JavaScript. The results of
+[SOUNDNESS §3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client) and [§3.29](SOUNDNESS.md#329-any-admissible-number-of-epochs-of-the-fixed-client)
+are about the Lean translation of the controller with the Lean byte functions, for one fixed
+client without storage faults and with one fixed sequence of identifier tokens, over a number
+of epochs fixed at provisioning; they do not
+cover other clients, an adversary that controls delivery, or restarts, and
 that CPython, SQLite and the operating system behave as the translation assumes is the trust base
 of section 3.27. The build checks six
 Python expressions and the statement sequence of Controller.release against
@@ -177,7 +184,7 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 
 | Path | Content |
 | --- | --- |
-| `proofs/` | The Lean development includes 234 modules and `Audit.lean`. See SOUNDNESS for assumptions and scope. |
+| `proofs/` | The Lean development includes 252 modules and `Audit.lean`. See SOUNDNESS for assumptions and scope. |
 | `proofs/Audit.lean` | Axiom audit over all project declarations. |
 | `proofs/Refresh.lean` through `proofs/SplitTapeLaw.lean` | Sequential renewal, delayed first confirmations and terminal key issue. See SOUNDNESS section 3.21. |
 | `proofs/LivePolicy.lean` through `proofs/LiveUse.lean` | Online feedback, real and randomized source games, two-route sampling and the grant example. |
@@ -191,7 +198,7 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 | `proofs/HostRuntime.lean` through `proofs/HostClaims.lean`, `proofs/HostSource.lean` | The shipped controller against a specification of the pair: the translated source, the fault model of the storage, and `every_history` with its consequences. See [SOUNDNESS §3.27](SOUNDNESS.md#327-the-program-of-the-controller-against-the-specification). |
 | `proofs/HostChance.lean` | One fixed causal participant of the environment, every run under it an admissible execution, and the premises that are still missing between that run and the probabilistic experiment for a general participant. |
 | `proofs/HostGame.lean` through `proofs/Registry.lean` (`HostGame`, `JournalGame`, `Dispatcher`, `Online`, `Six`, `Launch`, `Registry`) | The byte-level game `byteMachine`, executions of the translated controller under a dispatcher that observes one route, the host score, `online_privacy`, `check`, `to_experiment`, `four_epochs` and the fixed client. [SOUNDNESS §3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client). |
-| `proofs/Fixture.lean`, `proofs/Fixture/` | The proofs for the fixed client: one step lemma per command of the four epochs, the game side, the simulation, `fixture_all`, `fixture_bound`, `fixture_four_epochs`, `fixture_link`, the numbers of the bound (`Fixture/Numbers.lean`) and their exact statements (`Fixture/Status.lean`). The step lemma files were produced mechanically; Lean checks every proof. |
+| `proofs/Fixture.lean`, `proofs/Fixture/` | The proofs for the fixed client: one step lemma per command of the four epochs, the game side, the simulation, `fixture_all`, `fixture_bound`, `fixture_four_epochs`, `fixture_link`, the numbers of the bound (`Fixture/Numbers.lean`) and their exact statements (`Fixture/Status.lean`). The files `Fixture/N*.lean` state the same for any admissible session cap, with one set of step lemmas for a symbolic epoch, derived by a script that is not in the repository. `Fixture/NStatus.lean` compares `fixtureN_all` and `fixtureN_bound` at `n = 4` with the four-epoch results. The step lemma files were produced mechanically; Lean checks every proof. |
 | `scripts/host_ast.py`, `scripts/host_table.py`, `scripts/host_lifecycle.py` | The translator from the Python syntax tree to `proofs/HostSource.lean`, the hand-written meanings of the leaves and the locked texts. |
 | `pilot/HostRun.lean`, `pilot/check_host.py` | The translated controller executed with the profile-6 byte functions, beside the Python controller on the same scripts. |
 | `proofs/Attempt.lean` | The first attempts of a session against a plan of the game: the place and the name kept apart, the branch on a full set of frames computed from what the adversary reads, Bob's masks on both sides for the first attempts. |
@@ -239,7 +246,8 @@ bash scripts/check.sh # the full check
 (as `Lean.ofReduceBool`) are rejected as well; an
 independent re-check of every public theorem and its dependencies by the nanoda kernel, using
 `leanexport` and `nanoda_bin` from the toolchain's `bin` directory (the script fails if one of the
-main results of [section 3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client) is missing from
+main results of [sections 3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client) and
+[3.29](SOUNDNESS.md#329-any-admissible-number-of-epochs-of-the-fixed-client) is missing from
 the exported names); the comparison of the bytes
 generated by Lean with the stored vectors and with the Python code; the two-process scenarios;
 the reference receiver against the Python receiver on the same envelopes (decisions,

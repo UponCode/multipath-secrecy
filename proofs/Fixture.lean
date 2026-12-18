@@ -1,7 +1,8 @@
 import Fixture.Status
+import Fixture.NStatus
 
 /-!
-# Four epochs of the fixed client
+# The fixed client: four epochs and any admissible number of epochs
 
 The translated controller of `HostSource.lean`, driven by the fixed client
 `Dispatch.Fixture.system` of `Online.lean`, compared with the game `byteMachine`. The main
@@ -21,6 +22,11 @@ results are in the namespace `Retry.Renewal.Onward.Lifetime.Transition.Stream.Ho
 
 `Fixture.Status` restates these results with their exact types.
 
+The same results for a pair provisioned with any admissible session cap `n` (`Fix.Adm n`), the
+fixed client running all `n` epochs: `fixtureN_all`, `fixtureN_link`, `fixtureN_bound`
+(`Fixture.NFinal`), `epoch_slack_small` and `fixtureN_support_pos`. `Fixture.NStatus` compares
+`fixtureN_all` and `fixtureN_bound` at `n = 4` with the four-epoch results.
+
 ## Proof map
 
 * `Fixture.Eval`, `Fixture.EvalL`, `Fixture.Xor`, `Fixture.Slices`: evaluation of the translated
@@ -36,4 +42,10 @@ results are in the namespace `Retry.Renewal.Onward.Lifetime.Transition.Stream.Ho
 * `Fixture.SimBase`, `Fixture.SimStep`, `Fixture.SimAll`, `Fixture.HostAll`: the invariant, the
   simulation and the bound through `online_privacy`.
 * `Fixture.FixAll`, `Fixture.Link`: `check`, `four_epochs` and the pointwise link.
+* `Fixture.NBase`, `Fixture.NClient`, `Fixture.NStep0` to `Fixture.NStep5`, `Fixture.NLast`,
+  `Fixture.NBoot`, `Fixture.NChain`, `Fixture.NEpoch`, `Fixture.NEpochL`, `Fixture.NHost`: the
+  client of `n` epochs and one set of step lemmas for a symbolic epoch, composed into every
+  epoch (`Fix.hostRunN`).
+* `Fixture.NGame`, `Fixture.NSim`, `Fixture.NFinal`: the game side, the simulation and the
+  results for `n` epochs.
 -/

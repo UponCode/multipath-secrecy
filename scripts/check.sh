@@ -35,7 +35,8 @@ NAMES="${ARGS#* -- }"
 COUNT="$(printf '%s\n' "$NAMES" | wc -w | tr -d ' ')"
 echo "Public theorems: $COUNT"
 # The main results of the fixture must be among the exported theorems.
-for T in fixture_all fixture_bound fixture_four_epochs fixture_link fixture_slack_small; do
+for T in fixture_all fixture_bound fixture_four_epochs fixture_link fixture_slack_small \
+    fixtureN_all fixtureN_bound fixtureN_link epoch_slack_small; do
   case " $NAMES " in
     *".Host.Dispatch.$T "*) ;;
     *) echo "Missing from the export: $T"; exit 1 ;;

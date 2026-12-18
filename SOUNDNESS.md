@@ -17,7 +17,7 @@ What is checked is that each stated theorem follows from the definitions. The ch
 four parts, all run by `bash scripts/check.sh`.
 
 1. The Lean 4.36.0 kernel accepts every module, built with `warningAsError = true`.
-2. The audit in `proofs/Audit.lean` collects, for every declaration of the 234 project modules
+2. The audit in `proofs/Audit.lean` collects, for every declaration of the 252 project modules
    (auxiliary declarations included), the axioms it depends on, and fails if any is outside
    `propext`, `Classical.choice`, `Quot.sound`. An unfinished proof appears as `sorryAx` and
    `native_decide` as `Lean.ofReduceBool`, so both are rejected; so is any custom `axiom`. The
@@ -32,9 +32,10 @@ four parts, all run by `bash scripts/check.sh`.
    check is incomplete.
 4. Bench steps (section 6), which do not bear on the proofs.
 
-In the last complete run the axiom audit covered 22 989 declarations and nanoda re-checked
-7 728 of 7 728 public theorems. The script also fails if one of the main results of section 3.28
-(`fixture_all`, `fixture_bound`, `fixture_four_epochs`, `fixture_link`, `fixture_slack_small`) is
+In the last complete run the axiom audit covered 23 867 declarations and nanoda re-checked
+7 808 of 7 808 public theorems. The script also fails if one of the main results of sections
+3.28 and 3.29 (`fixture_all`, `fixture_bound`, `fixture_four_epochs`, `fixture_link`,
+`fixture_slack_small`, `fixtureN_all`, `fixtureN_bound`, `fixtureN_link`, `epoch_slack_small`) is
 missing from the exported names.
 
 The trusted base is therefore: the Lean kernel or, independently, the nanoda kernel; the three
@@ -1787,11 +1788,105 @@ profile 6, run by the Lean translation of the controller with the Lean byte func
   Lean byte functions are compared with the Python ones by the vectors of section 6.
 * It does not cover other clients or command orders, an adversary who delays, drops, reorders
   or replaces frames, storage faults, lost processes and restarts, other observers, or more than
-  four epochs. The scheduling freedom of the earlier games is not used here: the client of this
-  section delivers everything at once.
+  four epochs (section 3.29 states these results for any admissible session cap). The
+  scheduling freedom of the earlier games is not used here: the client of this section
+  delivers everything at once.
 * The bound compares two experiments on what one network observer sees. It is not a probability
   that the product, a device or a key is compromised, and it says nothing about availability,
   timing, frame sizes, side channels or key storage.
+
+### 3.29 Any admissible number of epochs of the fixed client
+
+The client of section 3.28 runs four epochs because its pair is provisioned with session cap 4.
+The controller rotates only while `depth + 1 < session_cap` (`Core.rotationAllowed`, translated
+from `core.Core._rotation_allowed`), and `Fixture.boot` and `Six.newDev` fix the cap at 4. This
+section states the results of section 3.28 for a pair provisioned with session cap `n` and a
+client that uses all `n` sessions. Names are relative to
+`Retry.Renewal.Onward.Lifetime.Transition.Stream.Host.Dispatch`; the proofs are in
+`proofs/Fixture/N*.lean`.
+
+**The client and the pair.**
+
+* **Three changes to the system of section 3.28.** `Fixture.systemN n` is that system with:
+  - the boot record `bootN n`, which provisions the pair with session cap `n`; the registry
+    reserves the labels 24 to `23 + n`;
+  - the driver `fixedN n`, which issues the commands of `n` epochs: offer, rotate and close in
+    every epoch but the last, and revoke, close and close in the last;
+  - the policy `specimenN n`, which rotates while fewer than `n - 1` documents are published.
+
+  `systemN 4` is `system` by `rfl`.
+* **Admissible caps.** `Adm n` requires `1 ≤ n` and `21 n + 2 < 2^63`.
+  - Request `j` of epoch `e` carries the serial `21 e + j`, and the controller refuses a request
+    whose serial is not below `2^63`. `Adm n` keeps every serial of the last epoch below that
+    bound. The largest admissible cap is `439208192231179800`.
+  - `Adm n` is slightly stronger than the controller's own serial bound (the last request is
+    `j = 19` of the last epoch) and has the same largest `n`.
+  - The other limits that depend on `n` follow from `Adm n`: the label of a successor and the
+    reserved labels up to `23 + n` fit in 64 bits, and in the model provisioning accepts the cap
+    because `1 ≤ n < 2^63` (`boot_okN`).
+  - The check limit 24, the start cap 20 and the anchor marks apply per store and do not grow
+    with `n`, because every epoch opens a fresh store. The registry starts empty, so the
+    reservation of the labels 24 to `23 + n` overlaps nothing.
+* **How it is proved.**
+  - One set of step lemmas with a symbolic epoch `e` covers every epoch: `Fixture.NStep0` to
+    `Fixture.NStep5` for the 23 commands of a rotating epoch, and `Fixture.NLast` for the
+    revocation and the two closes of the last.
+  - They were derived from the concrete step lemmas of section 3.28 by a script that is not
+    part of the repository: numbers that change between epochs became linear functions of `e`.
+    Their correctness rests only on Lean's check for a symbolic `e`.
+  - The boundary `boundG` takes the store mark as a parameter, so the provisioned state (mark 1)
+    and the state after a rotation (mark 2) are the same lemma set.
+  - The facts about `e` that the controller checks come from the hypotheses by `omega` (the
+    request serial, the label width, the session cap) or from the formulas of the boundary
+    `startN` (nonzero identities, fresh stamps, the released pairs of earlier epochs:
+    `ia_ne`, `ib_ne`, `pend_lt`, `spent_lt`).
+  - `hostRunN` composes the lemmas into every epoch `e < n`. `Fix.fixture_simN` is the
+    simulation of section 3.28 for `n` epochs, with the invariant `InvN` and the stop `QuietN`
+    after `23 n` commands.
+
+**Results.** For every `n` with `Adm n`:
+
+* `fixtureN_all n`: `check (systemN n)` returns `true` for every key of `fullKeys` and every tape
+  of `n` bundles.
+* `fixtureN_link n`: for every key and tape of the support, the host experiment finishes with a
+  trace `xs`. For every test, the real side of `byteMachine` returns the value of the test on
+  `visibleLog false xs`. The identifiers of all shown batches are distinct; that the key values
+  are distinct is not stated.
+* `fixtureN_bound n`: let `D` and `w` be as in section 3.28, `E1 = epochSlack w`, and `M` the
+  number of pairs of a key and a tape of `n` bundles. Then
+
+  ```
+  D * hostScore ≤ D * ideal + n * E1 * M,
+  D * ideal ≤ D * hostScore + n * E1 * M + n * E1 * M,
+  ```
+
+  with `hostScore (systemN n) n test` and the ideal side of `byteMachine` over `n` epochs. This
+  is `online_privacy` at horizon `n`. Section 3.28 has a second composition through
+  `four_epochs`; it is not generalized here. `fixtureN_all` also comes from the simulation.
+* `epoch_slack_small`: `2 * epochSlack w * 2^123 < fixtureScale w`.
+
+`fixtureN_support_pos n` states that the number of pairs `M` is positive, so the division below
+is defined. `Fixture.NStatus` checks that `fixtureN_all 4` proves the statement of `fixture_all`
+and that `fixtureN_bound 4` has the type of `fixture_bound`. It also checks the boundary of
+`Adm`.
+
+**As probabilities.** As in section 3.28, `H ≤ I + ε_n` and `I ≤ H + 2ε_n` with
+`ε_n = n (13/2^128 + 6/2^8704 + 8/2^512)`, so `|H - I| ≤ 2ε_n < n · 2^-123`. At `n = 4` this is
+the bound of section 3.28. For the largest admissible cap it is below `2^-64`.
+
+**Scope.** Only the number of epochs changes; the rest of the scope of section 3.28 holds as it
+is. That scope is one fixed client, honest immediate delivery, one observer of route `false` and
+no storage faults. The statement is about the Lean translation of the controller with the Lean
+byte functions.
+
+* **Identifier tokens.** The model represents identifier tokens by natural numbers (the trust
+  base of section 3.27), and the fixed environment gives command `i` the distinct tokens `32 i` to
+  `32 i + 31`. The program draws random hexadecimal strings instead. The statement covers this
+  one token sequence. That the run depends on the tokens only through equality, and that random
+  tokens do not collide, is not proved.
+* **One pair.** The registry of the model starts empty and holds this one pair.
+* **Not a probability of compromise.** The bound compares two experiments on what one network
+  observer sees. It is not a probability that a device or a key is compromised.
 
 ## 4. Assumptions that are not theorems
 
@@ -1912,9 +2007,10 @@ hypothesis of a theorem.
   and whatever another cipher does with a supplied key.
 
 * The transfer of section 3.27 to the probabilistic experiment of section 3.26 is not proved.
-  Section 3.28 proves a transfer for one fixed client over four epochs, to the game
-  `byteMachine` and not to the chain of section 3.26; other clients, an adversary that controls
-  the delivery, storage faults, restarts and more epochs are outside it. For the general case
+  Sections 3.28 and 3.29 prove a transfer for one fixed client, over four epochs and over any
+  admissible number of epochs fixed at provisioning, to the game `byteMachine` and not to the
+  chain of section 3.26; other clients, an adversary that controls the delivery, storage faults
+  and restarts are outside it. For the general case
   three premises are missing, and `HostChance.lean` is where they would have to be discharged.
   First, that the byte functions of the program are the functions the chain evaluates: the
   profile-6 layouts of `pilot/oem_pilot.py`, modelled in `pilot/HostRun.lean`, against
@@ -1936,9 +2032,10 @@ hypothesis of a theorem.
 * The claim of section 3.27 is safety only. It says nothing about availability, about timing, or
   about what an adversary learns; and a program that refused every command would satisfy it. The
   differential runs of `pilot/check_host.py` are evidence against that for the histories they
-  check, and they are tests. For the fixed client of section 3.28 there is also a proof:
-  `fixture_link` shows that its run finishes, and `fixture_all` that its network log at each
-  epoch boundary equals the log the game predicts.
+  check, and they are tests. For the fixed client of sections 3.28 and 3.29 there is
+  also a proof: `fixture_link` and `fixtureN_link` show that its run finishes, and `fixture_all`
+  and `fixtureN_all` that its network log at each epoch boundary equals the log the game
+  predicts.
 
 ## 6. Relation of the bench to the model
 

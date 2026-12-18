@@ -227,5 +227,8 @@ For one fixed client of four epochs, [SOUNDNESS §3.28](../SOUNDNESS.md#328-four
 proves that the runs of the translated controller agree with the real side of the
 game and bounds the difference from its ideal side. That result is about the Lean
 translation with the Lean byte functions and one command sequence without storage
-faults. Do not extend the numerical bound to other clients or to arbitrary deployments
+faults. [SOUNDNESS §3.29](../SOUNDNESS.md#329-any-admissible-number-of-epochs-of-the-fixed-client) states the same for
+a pair provisioned with any admissible session cap, with the client generalized to `n`
+epochs (`fixedN n`).
+Do not extend the numerical bound to other clients or to arbitrary deployments
 on this evidence.
