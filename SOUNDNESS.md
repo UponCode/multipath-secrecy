@@ -17,12 +17,12 @@ What is checked is that each stated theorem follows from the definitions. The ch
 four parts, all run by `bash scripts/check.sh`.
 
 1. The Lean 4.36.0 kernel accepts every module, built with `warningAsError = true`.
-2. The audit in `proofs/Audit.lean` collects, for every declaration of the 252 project modules
+2. The audit in `proofs/Audit.lean` collects, for every declaration of the 274 project modules
    (auxiliary declarations included), the axioms it depends on, and fails if any is outside
    `propext`, `Classical.choice`, `Quot.sound`. An unfinished proof appears as `sorryAx` and
    `native_decide` as `Lean.ofReduceBool`, so both are rejected; so is any custom `axiom`. The
-   module list of the audit is the same as in `lakefile.toml`, where the folder `proofs/Fixture/`
-   is one library.
+   module list of the audit is the same as in `lakefile.toml`, where the folders `proofs/Fixture/`
+   and `proofs/Python/` are one library each.
 3. Every public theorem of those modules is exported with all its dependencies by `leanexport`
    and re-checked by the independent kernel `nanoda`, with the same three axioms permitted and
    any other axiom a hard error. The names are passed in chunks; the script compares the number
@@ -1887,6 +1887,173 @@ byte functions.
 * **One pair.** The registry of the model starts empty and holds this one pair.
 * **Not a probability of compromise.** The bound compares two experiments on what one network
   observer sees. It is not a probability that a device or a key is compromised.
+
+### 3.30 The Python controller against its translation: the call tree of `Controller.start`
+
+Section 3.27 compares the Python controller with `HostSource.lean` through a translation of its
+syntax tree, and the meaning of each translated statement is trusted to be the meaning of the
+Python statement. This section checks the statements and the control flow of that step for the
+call tree of `Controller.start`: twenty methods and functions and the generator context manager
+`Endpoint._step`, of the 81 methods that section 3.27 translates. The leaves are not checked
+(see below). Names are relative to `Retry.Renewal.Onward.Lifetime.Transition.Stream.Host.Py`;
+the proofs are in `proofs/Python/`.
+
+**What is compared with what.**
+
+* **A semantics of the Python subset** (`Python.Sem`). Values are `None`, `bool`, `int`, `bytes`,
+  `str`, tuples, lists and object references. The constructs are:
+  - `not`, which returns a Boolean; the short-circuit operators `and` and `or`, which return an
+    operand; conditional expressions, chained comparisons, `is None` and `is not None`, and
+    `==`: `True == 1`,
+    sequences of one kind compared element by element, a list never equal to a tuple, handles
+    and stream positions compared by identity and by fields. Other objects are never equal,
+    not even to themselves, which is narrower than CPython;
+  - `+` on integers and byte strings, `-` and `*` on integers, `<`, `<=`, `>` and `>=` on
+    integers, slices of byte strings with negative and clamped bounds, and comprehensions and
+    generator expressions, evaluated eagerly into a list. Generator expressions represented by
+    `.comp` in this dump are consumed by `tuple`. Other generator uses, including those in `any`
+    and `executemany`, occur within trusted leaves;
+  - assignment with unpacking of tuples and lists of two or more names, `if`, `for`, `return` and
+    `raise`;
+  - `with`: a generator context manager runs the body at its single `yield`;
+  - `try` whose handler re-raises, and calls with positional arguments.
+
+  A program runs in the monad `M` of the translation, with the same environment of faults,
+  coins and tokens and the same world of files and process memory. Exceptions are not typed:
+  every exception is the outcome `raised`, so `try: body except E: raise F` is `body`.
+* **The syntax of the 21 functions as CPython parses it** (`Python.Ast`). It is written by
+  `scripts/python_dump.py` from the Python sources and compared with them in step 4 of
+  `scripts/check.sh`.
+  - A call of one of the 21 functions stays a call: the callee runs as Python, and the value it
+    returns flows on.
+  - The dump binds the arguments of a call as CPython does for the calls of the tree: the
+    receiver of a method, the positional arguments, the keyword arguments and the constant
+    defaults. It refuses a call with more positional arguments than parameters, a keyword that
+    repeats a positional argument, keyword arguments out of parameter order (CPython evaluates
+    arguments in source order, the call in parameter order), and an argument after a default that
+    is not a constant. The semantics itself ignores extra values passed to a body.
+  - A call is resolved by the name of the method. The tree has no subclass that overrides one of
+    its methods.
+* **Leaves.** A subtree that matches an entry of `scripts/host_table.py` is a leaf. Its meaning is
+  the Lean text of that entry, which is also the meaning the translation gives it. Both sides of
+  every theorem use the same leaf, so no theorem here checks a leaf. A leaf is one of these:
+  - one SQL statement, one file operation, one attribute of a handle or of the controller;
+  - a refusal that the environment may choose, for an entry of kind `c` (`mayRefuse`);
+  - a fact of the profile, which becomes a constant (`host_table.FIXED`: the store is managed
+    and streaming, a session cap and a start cap are set, and others). The theorems are about
+    stores of that profile.
+  - an entry whose Lean text ignores part of its Python text, for example
+    `width = 4 if ep.stream or self._transition() else 3`, which is `let width := 4` (the store
+    is streaming), or `random_bytes(width)`, which is `coin`. Each one is named in the notes of
+    the dump.
+
+  Some entries give the translation's representation of a value rather than the Python value,
+  for example a number for `None` or a bool for a truthiness test. For three kinds of syntax the
+  dump uses Python itself instead of such an entry: constants assigned to locals, conditional
+  values of the status dict, and bare local names. Two representations reach a caller:
+  - `RoundFrames(b"", routes)` is represented by its routes, and `tuple(x)` by `x`. So
+    `Endpoint.start` returns the list of its routes where CPython returns a `RoundFrames`
+    whose `routes` is a tuple, and `ep.start(name).routes` in `Core.start` is that list.
+  - A one-element unpacking `x, = leaf` is the assignment `x = leaf`, where the leaf yields
+    the element.
+
+  Inside a function, some leaves give a list where Python has a tuple or an iterator (the pair
+  of anchor identities, `range`, `zip`); the code that uses them consumes them at once.
+* **Encoding** (`Python.Enc`):
+  - numbers are `int`, byte strings `bytes`, roles the strings `"alice"` and `"bob"`;
+  - pairs are tuples, lists are lists, handles are object references;
+  - the dict returned by `Core.status` is the tuple of the five keys the translation keeps.
+
+  A leaf decodes its arguments to Lean values and raises when one does not decode, for example
+  a negative number where a natural number is expected. `Python.Sem` raises as well on an
+  operation outside the subset (`True < 2`, `+` on lists, `is` against a value other than
+  `None`). CPython need not raise in either case. The theorems say nothing about CPython in a run
+  where a decoding fails or an operation leaves the subset.
+* **Agreement.** `EqOn P p q` says that `p` and `q` give the same outcome, environment and world
+  from every environment and every world that satisfies `P`.
+
+**Results.**
+
+* **One theorem per function** (`Python.Leaves`, `Python.Step`, `Python.Start`,
+  `Python.Witness`, `Python.CoreStart`, `Python.Authorize`, `Python.ControllerStart`). The
+  Python body, run on encoded arguments, gives the encoded result of the translated function.
+  The specifications of the callees are hypotheses about the method table.
+* **`status()` of Alice: `Core_status_sem`.** For a handle of Alice whose store satisfies
+  `StartsWithinCap` (the start counter does not exceed the start cap of the handle), `status()`
+  returns the encoded status.
+  - Without the condition the two programs differ. Python computes
+    `rotation_starts - starts` in integers; the translation computes it in natural numbers,
+    which cut a negative difference to 0, and `Core.start` refuses when the value is 0.
+  - Python checks the condition when it opens a store (`Endpoint.__init__`) and keeps it when
+    it spends a start (`UPDATE ... WHERE value<?`). That it holds in every reachable world is not
+    proved here.
+* **`status()` of Bob: `Core_status_bob`.** For a handle of Bob, `status()` returns the status
+  with `None` under `remaining_starts` and `remaining_answers`. The translation has numbers
+  there. In the tree, the only call of `status()` on Bob's handle is in `_authorize`, which
+  discards the result.
+* **`witness_auth_path`.** `site_ledger.witness` as `_authorize` calls it gives the translation's
+  `witness`. The call passes `owner=` and `expected=(stamp,)` by keyword; the other keyword
+  parameters are at their defaults. The function here begins with Python's own test
+  `if path is None: return`, written by hand in place of the leaf of the dump (`witnessPathAst`).
+* **The whole tree.** `startProg C n` is the Python program of the 21 functions in which every
+  call runs the body of the callee, at most `n` calls deep.
+  - `endpoint_start_composed`: from every environment and world, the subtree of
+    `Endpoint.start` gives the encoded result of the translation.
+  - `core_start_composed`: the same for `Core.start` on every world where its handle satisfies
+    `StartsWithinCap`. The role Alice is not assumed: it follows from the success of
+    `_side("alice")`, and only reads come before `status()`.
+  - `controller_start_composed`: the same for `Controller.start` on every world where the first
+    handle of the controller satisfies `StartsWithinCap`. The decorator `_guard` is a frozen leaf.
+    The roles Alice and Bob that the two calls of `status()` in `_authorize` need are not assumed
+    either: they follow from the success of `_identities`. The condition on the store reaches
+    the call of `status()` because `witness`, `status()` and the rest of `_authorize` keep the
+    controller memory, the role and start cap of every handle, and the device part of every
+    store (`SigKeep`).
+
+**What the theorems rest on.**
+
+1. **The parser and the semantics.** CPython's parser (`ast`), and `Python.Sem` against CPython
+   on the constructs listed above.
+2. **The leaves.** The meaning of every leaf is the Lean text of its table entry and is not
+   checked here. Some meanings are right only under a condition on the store. The leaf for
+   `SELECT max_checks-checks, max_answers-answers` in `Core.status` computes only
+   `max_answers-answers`, and in natural numbers where SQLite subtracts integers; they agree
+   while `answers ≤ max_answers`, and `Core.start` refuses when `remaining_answers` is 0.
+3. **Python that the translation leaves out, and the dump with it.** In `Core.status`, two reads
+   (`masks` and `released`) are not run, the `checks` column is not computed, and 17 of the 22
+   values of the dict are not evaluated. A read that is not run consumes no fault of the environment, where
+   CPython's read could fail.
+4. **The frozen functions.** `_guard`, `publish`, the transaction wrapper and the other texts
+   locked in `host_table.LOCKED`.
+5. **Placeholders** for values with no Lean counterpart. The theorems are proved with the
+   placeholder `.obj .other` in these places, and the bodies do not read them, except the
+   registry path, which only the test `path is None` reads:
+   - the registry path of the controller, which is a value other than `None`;
+   - the class of a class method;
+   - a default that is not a constant (`secrets.token_bytes`);
+   - the database connection `db` of `witness`.
+
+   The controller object `self` is an arbitrary value: its attributes are read from the
+   controller memory. A `Core` and its endpoint are one handle. The request ranges over
+   `Loose Request`: a `Request` with integer epoch and serial and text fields, or any other
+   value. A `Request` whose fields have other Python types is not covered; for it, the type tests
+   of `_authorize` are leaves fixed to `false`.
+6. **Numbers for texts.** The owner, stamp and pair of the site ledger, the session label, the
+   anchor identities and the text fields of the policy and of the request are text or bytes in
+   Python and numbers in the translation, with 0 for `None`. A one-to-one map makes `==` and
+   truthiness agree. The empty string is the exception: an owner `""` against a row whose owner
+   is `NULL` is unequal in Python and equal in the translation (the owner test of `witness`).
+7. **The call depth.** The tree is five calls deep, and every composed theorem holds for every
+   larger bound.
+
+**Not covered.**
+
+* The other 60 translated methods.
+* `witness` with no registry (`path is None`), which the translation does not model.
+* That `StartsWithinCap` and the counter limits hold in every reachable world.
+* A semantics of `return` after the `yield` of a generator, or of a second `yield`.
+* The string `"waiting_for_receipt"`, which the translation maps to the same status word as
+  `"waiting_receipt"`; the encoding writes that word as the second.
 
 ## 4. Assumptions that are not theorems
 

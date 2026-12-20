@@ -251,6 +251,28 @@ import Fixture.NGame
 import Fixture.NSim
 import Fixture.NFinal
 import Fixture.NStatus
+import Python
+import Python.Sem
+import Python.Lawful
+import Python.Enc
+import Python.Simp
+import Python.Natural
+import Python.Keep
+import Python.Worlds
+import Python.Kept
+import Python.Rows
+import Python.Ast
+import Python.Leaves
+import Python.Step
+import Python.Start
+import Python.Status
+import Python.StatusBob
+import Python.CoreStart
+import Python.Witness
+import Python.WitnessCall
+import Python.Authorize
+import Python.ControllerStart
+import Python.Tree
 
 /-!
 # Axiom audit
@@ -307,7 +329,8 @@ def projectModules : List Name :=
     `Fixture.GamePlan, `Fixture.GameEpoch, `Fixture.Bridge, `Fixture.Outs, `Fixture.SimBase,
     `Fixture.Bnd0, `Fixture.Bnd1, `Fixture.Bnd2, `Fixture.SimStep, `Fixture.SimAll,
     `Fixture.HostAll, `Fixture.GameOk, `Fixture.FixAll, `Fixture.Link, `Fixture.Numbers,
-    `Fixture.Status, `Fixture.NBase, `Fixture.NClient, `Fixture.NStep0, `Fixture.NStep1, `Fixture.NStep2, `Fixture.NStep3, `Fixture.NStep4, `Fixture.NStep5, `Fixture.NLast, `Fixture.NBoot, `Fixture.NChain, `Fixture.NEpoch, `Fixture.NEpochL, `Fixture.NHost, `Fixture.NGame, `Fixture.NSim, `Fixture.NFinal, `Fixture.NStatus]
+    `Fixture.Status, `Fixture.NBase, `Fixture.NClient, `Fixture.NStep0, `Fixture.NStep1, `Fixture.NStep2, `Fixture.NStep3, `Fixture.NStep4, `Fixture.NStep5, `Fixture.NLast, `Fixture.NBoot, `Fixture.NChain, `Fixture.NEpoch, `Fixture.NEpochL, `Fixture.NHost, `Fixture.NGame, `Fixture.NSim, `Fixture.NFinal, `Fixture.NStatus,
+    `Python, `Python.Sem, `Python.Lawful, `Python.Enc, `Python.Simp, `Python.Natural, `Python.Keep, `Python.Worlds, `Python.Kept, `Python.Rows, `Python.Ast, `Python.Leaves, `Python.Step, `Python.Start, `Python.Status, `Python.StatusBob, `Python.CoreStart, `Python.Witness, `Python.WitnessCall, `Python.Authorize, `Python.ControllerStart, `Python.Tree]
 
 /-- The allowed axioms. The list is not extended. -/
 def allowedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]

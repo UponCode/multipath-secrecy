@@ -4,6 +4,7 @@ import subprocess
 import sys
 
 import host_ast
+import python_dump
 import rule_ast
 import release_ast
 
@@ -22,6 +23,7 @@ def main():
     rule_ast.verify(root, sys.argv[1:] == ["--write"])
     release_ast.verify(root)
     host_ast.verify(root, sys.argv[1:] == ["--write"])
+    python_dump.verify(str(root), sys.argv[1:] == ["--write"])
     print("Stream decision source matches Lean")
 
 

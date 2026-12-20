@@ -27,7 +27,7 @@ defaultTargets = [
   "HostRuntime", "HostStore", "HostSource", "HostLogic", "HostProvision", "HostDevice", "HostSpec", "HostRelation", "HostRounds",
   "HostAnswer", "HostIssue", "HostSite", "HostControl", "HostRelease", "HostFiles", "HostHandoff", "HostTake",
   "HostOpen", "HostSuccessor", "HostRotate", "HostSteady", "HostConstruct", "HostHistory", "HostBase", "HostClaims", "HostChance",
-  "HostGame", "JournalGame", "Dispatcher", "Online", "Six", "Launch", "Registry", "Fixture",
+  "HostGame", "JournalGame", "Dispatcher", "Online", "Six", "Launch", "Registry", "Fixture", "Python",
   "Audit"
 ]
 
@@ -565,6 +565,10 @@ name = "Registry"
 [[lean_lib]]
 name = "Fixture"
 globs = ["Fixture.*"]
+
+[[lean_lib]]
+name = "Python"
+globs = ["Python.*"]
 
 [[lean_lib]]
 name = "Audit"

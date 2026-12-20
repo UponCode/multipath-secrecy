@@ -32,6 +32,16 @@ epochs, and the bound is `2ε_n < n · 2^-123` with `ε_n = n (13/2^128 + 6/2^87
 (`fixtureN_all`, `fixtureN_link`, `fixtureN_bound`, `epoch_slack_small`; proofs in
 `proofs/Fixture/N*.lean`).
 
+These results are about the Lean translation of the controller. For the 21 functions in the
+call tree of `Controller.start`, Lean compares a model of the parsed Python bodies with the
+translated program. Both use the same hand-written leaves. Given `StartsWithinCap` for the first
+handle, `controller_start_composed` proves equality of the outcome, environment and world in this
+model. Outside that condition the intermediate remaining-starts calculation can differ because
+Python uses integer subtraction and the translation uses natural subtraction. Correspondence with
+CPython and the concrete effects of the leaves remain trusted. The proofs are in `proofs/Python/`, and
+[SOUNDNESS §3.30](SOUNDNESS.md#330-the-python-controller-against-its-translation-the-call-tree-of-controllerstart)
+states the result, its trusted base and what it does not cover.
+
 One result about the executable reference receiver concerns a full reserve of eight
 root sendings (`Octet.pilot3_eight`). Assume one secret uniform hash key and eight independent
 uniform 64-bit root masks, values and an order of sendings fixed before the draw, and a strategy
@@ -184,7 +194,7 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 
 | Path | Content |
 | --- | --- |
-| `proofs/` | The Lean development includes 252 modules and `Audit.lean`. See SOUNDNESS for assumptions and scope. |
+| `proofs/` | The Lean development includes 274 modules and `Audit.lean`. See SOUNDNESS for assumptions and scope. |
 | `proofs/Audit.lean` | Axiom audit over all project declarations. |
 | `proofs/Refresh.lean` through `proofs/SplitTapeLaw.lean` | Sequential renewal, delayed first confirmations and terminal key issue. See SOUNDNESS section 3.21. |
 | `proofs/LivePolicy.lean` through `proofs/LiveUse.lean` | Online feedback, real and randomized source games, two-route sampling and the grant example. |
@@ -200,6 +210,7 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 | `proofs/HostGame.lean` through `proofs/Registry.lean` (`HostGame`, `JournalGame`, `Dispatcher`, `Online`, `Six`, `Launch`, `Registry`) | The byte-level game `byteMachine`, executions of the translated controller under a dispatcher that observes one route, the host score, `online_privacy`, `check`, `to_experiment`, `four_epochs` and the fixed client. [SOUNDNESS §3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client). |
 | `proofs/Fixture.lean`, `proofs/Fixture/` | The proofs for the fixed client: one step lemma per command of the four epochs, the game side, the simulation, `fixture_all`, `fixture_bound`, `fixture_four_epochs`, `fixture_link`, the numbers of the bound (`Fixture/Numbers.lean`) and their exact statements (`Fixture/Status.lean`). The files `Fixture/N*.lean` state the same for any admissible session cap, with one set of step lemmas for a symbolic epoch, derived by a script that is not in the repository. `Fixture/NStatus.lean` compares `fixtureN_all` and `fixtureN_bound` at `n = 4` with the four-epoch results. The step lemma files were produced mechanically; Lean checks every proof. |
 | `scripts/host_ast.py`, `scripts/host_table.py`, `scripts/host_lifecycle.py` | The translator from the Python syntax tree to `proofs/HostSource.lean`, the hand-written meanings of the leaves and the locked texts. |
+| `proofs/Python.lean`, `proofs/Python/`, `scripts/python_dump.py` | A Lean semantics of the Python subset, the syntax of the call tree of `Controller.start` as CPython parses it (written by the script and compared with the sources by the check), one theorem per function against the translation, and `controller_start_composed` for the whole tree. [SOUNDNESS §3.30](SOUNDNESS.md#330-the-python-controller-against-its-translation-the-call-tree-of-controllerstart). |
 | `pilot/HostRun.lean`, `pilot/check_host.py` | The translated controller executed with the profile-6 byte functions, beside the Python controller on the same scripts. |
 | `proofs/Attempt.lean` | The first attempts of a session against a plan of the game: the place and the name kept apart, the branch on a full set of frames computed from what the adversary reads, Bob's masks on both sides for the first attempts. |
 | `proofs/Stray.lean` | One window of the adversary's own frames before the first decision on the target attempt: the name of the first window from what the adversary reads, the game's own sending at the window's place or no step, Bob's masks on both sides, the stop of the game when the receiver accepts. |

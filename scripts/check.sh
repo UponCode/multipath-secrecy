@@ -42,6 +42,14 @@ for T in fixture_all fixture_bound fixture_four_epochs fixture_link fixture_slac
     *) echo "Missing from the export: $T"; exit 1 ;;
   esac
 done
+# The main results of the Python semantics as well.
+for T in controller_start_composed core_start_composed endpoint_start_composed \
+    Core_status_sem Core_status_bob; do
+  case " $NAMES " in
+    *".Host.Py.$T "*) ;;
+    *) echo "Missing from the export: $T"; exit 1 ;;
+  esac
+done
 cat > .lake/audit/nanoda.json <<'EOF'
 {
   "export_file_path": "export.ndjson",
