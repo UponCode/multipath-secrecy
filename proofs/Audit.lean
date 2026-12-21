@@ -273,6 +273,97 @@ import Python.WitnessCall
 import Python.Authorize
 import Python.ControllerStart
 import Python.Tree
+import Python.Records
+import Python.Methods.ControllerLemmas
+import Python.Methods.Controller_agree
+import Python.Methods.Controller_close
+import Python.Methods.Controller_commit
+import Python.Methods.Controller_fail
+import Python.Methods.Controller_finish
+import Python.Methods.Controller_history
+import Python.Methods.Controller_matches
+import Python.Methods.Controller_offer
+import Python.Methods.Controller_open
+import Python.Methods.Controller_publish
+import Python.Methods.Controller_receive
+import Python.Methods.Controller_recoverPrefix
+import Python.Methods.Controller_revoke
+import Python.Methods.Controller_rotate
+import Python.Methods.Controller_select
+import Python.Methods.Controller_settle
+import Python.Methods.Controller_stage
+import Python.Methods.CoreLemmas
+import Python.Methods.Core_activate
+import Python.Methods.Core_active
+import Python.Methods.Core_fence
+import Python.Methods.Core_fetchLocal
+import Python.Methods.Core_finish
+import Python.Methods.Core_issueLocal
+import Python.Methods.Core_offerRotation
+import Python.Methods.Core_open
+import Python.Methods.Core_prepareRotation
+import Python.Methods.Core_receive
+import Python.Methods.Core_resume
+import Python.Methods.Core_rotationAllowed
+import Python.Methods.Core_settle
+import Python.Methods.Core_settled
+import Python.Methods.Core_stream
+import Python.Methods.Core_takeRotation
+import Python.Methods.EndpointLemmas
+import Python.Methods.Endpoint_confirm
+import Python.Methods.Endpoint_finish
+import Python.Methods.Endpoint_grant
+import Python.Methods.Endpoint_handOver
+import Python.Methods.Endpoint_newStore
+import Python.Methods.Endpoint_takeOver
+import Python.Methods.HandoffLemmas
+import Python.Methods.Endpoint_open
+import Python.Methods.Endpoint_openWithReceipt
+import Python.Methods.Endpoint_paths
+import Python.Methods.Endpoint_receiveRound
+import Python.Methods.Endpoint_released
+import Python.Methods.Endpoint_remember
+import Python.Methods.Endpoint_samePlace
+import Python.Methods.Endpoint_sessionLimits
+import Python.Methods.Endpoint_streamAnswer
+import Python.Methods.Endpoint_streamReceive
+import Python.Methods.Endpoint_successor
+import Python.Methods.Endpoint_sweep
+import Python.Methods.Endpoint_takeChunk
+import Python.Methods.create
+import Python.Methods.localBatch
+import Python.Methods.marksOf
+import Python.Methods.parseFrame
+import Python.Methods.provision
+import Python.Methods.provisionPair
+import Python.Methods.reserve
+import Python.LedgerCalls
+import Python.SettleApply
+import Python.Guard
+import Python.Program
+import Python.StatusKey
+import Python.KeepStarts
+import Python.PolicyKeep
+import Python.FreshStep
+import Python.ReachBound
+import Python.FrameKeep
+import Python.AuthPost
+import Python.StatusFresh
+import Python.StatusAny
+import Python.AuthorizeAny
+import Python.StartFresh
+import Python.MethodsAny
+import Python.Reachable
+import Python.PyHistory
+import Python.CommandKeep
+import Python.CommandTrees
+import Python.Joined.Whole
+import Python.Joined.TraceAll
+import Python.Joined.Live
+import Python.Joined.Linked
+import Python.SourceBindings
+import Python.SourceContext
+import Python.SourceRun
 
 /-!
 # Axiom audit
@@ -330,7 +421,13 @@ def projectModules : List Name :=
     `Fixture.Bnd0, `Fixture.Bnd1, `Fixture.Bnd2, `Fixture.SimStep, `Fixture.SimAll,
     `Fixture.HostAll, `Fixture.GameOk, `Fixture.FixAll, `Fixture.Link, `Fixture.Numbers,
     `Fixture.Status, `Fixture.NBase, `Fixture.NClient, `Fixture.NStep0, `Fixture.NStep1, `Fixture.NStep2, `Fixture.NStep3, `Fixture.NStep4, `Fixture.NStep5, `Fixture.NLast, `Fixture.NBoot, `Fixture.NChain, `Fixture.NEpoch, `Fixture.NEpochL, `Fixture.NHost, `Fixture.NGame, `Fixture.NSim, `Fixture.NFinal, `Fixture.NStatus,
-    `Python, `Python.Sem, `Python.Lawful, `Python.Enc, `Python.Simp, `Python.Natural, `Python.Keep, `Python.Worlds, `Python.Kept, `Python.Rows, `Python.Ast, `Python.Leaves, `Python.Step, `Python.Start, `Python.Status, `Python.StatusBob, `Python.CoreStart, `Python.Witness, `Python.WitnessCall, `Python.Authorize, `Python.ControllerStart, `Python.Tree]
+    `Python, `Python.Sem, `Python.Lawful, `Python.Enc, `Python.Simp, `Python.Natural, `Python.Keep, `Python.Worlds, `Python.Kept, `Python.Rows, `Python.Ast, `Python.Leaves, `Python.Step, `Python.Start, `Python.Status, `Python.StatusBob, `Python.CoreStart, `Python.Witness, `Python.WitnessCall, `Python.Authorize, `Python.ControllerStart, `Python.Tree,
+    `Python.Records, `Python.Methods.ControllerLemmas, `Python.Methods.Controller_agree, `Python.Methods.Controller_close, `Python.Methods.Controller_commit, `Python.Methods.Controller_fail, `Python.Methods.Controller_finish, `Python.Methods.Controller_history, `Python.Methods.Controller_matches, `Python.Methods.Controller_offer, `Python.Methods.Controller_open, `Python.Methods.Controller_publish, `Python.Methods.Controller_receive, `Python.Methods.Controller_recoverPrefix, `Python.Methods.Controller_revoke, `Python.Methods.Controller_rotate, `Python.Methods.Controller_select, `Python.Methods.Controller_settle, `Python.Methods.Controller_stage, `Python.Methods.CoreLemmas, `Python.Methods.Core_activate, `Python.Methods.Core_active, `Python.Methods.Core_fence, `Python.Methods.Core_fetchLocal, `Python.Methods.Core_finish, `Python.Methods.Core_issueLocal, `Python.Methods.Core_offerRotation, `Python.Methods.Core_open, `Python.Methods.Core_prepareRotation, `Python.Methods.Core_receive, `Python.Methods.Core_resume, `Python.Methods.Core_rotationAllowed, `Python.Methods.Core_settle, `Python.Methods.Core_settled, `Python.Methods.Core_stream, `Python.Methods.Core_takeRotation, `Python.Methods.EndpointLemmas, `Python.Methods.Endpoint_confirm, `Python.Methods.Endpoint_finish, `Python.Methods.Endpoint_grant, `Python.Methods.Endpoint_handOver, `Python.Methods.Endpoint_newStore, `Python.Methods.Endpoint_takeOver, `Python.Methods.HandoffLemmas, `Python.Methods.Endpoint_open, `Python.Methods.Endpoint_openWithReceipt, `Python.Methods.Endpoint_paths, `Python.Methods.Endpoint_receiveRound, `Python.Methods.Endpoint_released, `Python.Methods.Endpoint_remember, `Python.Methods.Endpoint_samePlace, `Python.Methods.Endpoint_sessionLimits, `Python.Methods.Endpoint_streamAnswer, `Python.Methods.Endpoint_streamReceive, `Python.Methods.Endpoint_successor, `Python.Methods.Endpoint_sweep, `Python.Methods.Endpoint_takeChunk, `Python.Methods.create, `Python.Methods.localBatch, `Python.Methods.marksOf, `Python.Methods.parseFrame, `Python.Methods.provision, `Python.Methods.provisionPair, `Python.Methods.reserve,
+    `Python.LedgerCalls, `Python.SettleApply, `Python.Guard, `Python.Program, `Python.StatusKey, `Python.KeepStarts,
+    `Python.PolicyKeep,
+    `Python.FreshStep, `Python.ReachBound, `Python.FrameKeep, `Python.AuthPost, `Python.StatusFresh, `Python.StatusAny, `Python.AuthorizeAny, `Python.StartFresh, `Python.MethodsAny, `Python.Reachable, `Python.PyHistory, `Python.CommandKeep, `Python.CommandTrees,
+    `Python.Joined.Whole, `Python.Joined.TraceAll, `Python.Joined.Live, `Python.Joined.Linked,
+    `Python.SourceBindings, `Python.SourceContext, `Python.SourceRun]
 
 /-- The allowed axioms. The list is not extended. -/
 def allowedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
@@ -344,8 +441,18 @@ def projectConstants (env : Environment) : Array (Name × ConstantInfo) :=
       else acc
     | none => acc
 
+/-- The modules of the toolchain, by the first component of the name. -/
+def toolchainRoots : List Name := [`Init, `Std, `Lean, `Lake]
+
 elab "#audit_axioms" : command => do
   let env ← getEnv
+  -- The list and the imports are the same set, so that no module is loaded and not checked, or
+  -- listed and not loaded. That every file of `proofs/` is listed is checked in `scripts/check.sh`.
+  let loaded := env.header.moduleNames.toList.filter fun (m : Name) => !toolchainRoots.contains m.getRoot
+  let left := loaded.filter fun (m : Name) => !projectModules.contains m
+  unless left.isEmpty do throwError "Imported but not in `projectModules`: {left}"
+  let absent := projectModules.filter fun (m : Name) => !loaded.contains m
+  unless absent.isEmpty do throwError "In `projectModules` but not imported: {absent}"
   let consts := projectConstants env
   let mut bad : Array (Name × Array Name) := #[]
   let mut used : Array Name := #[]

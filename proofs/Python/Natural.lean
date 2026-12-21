@@ -37,6 +37,17 @@ theorem transaction_bind_congr {α β γ : Type} (p : Part) (x : M α) (y : M β
   rw [h,transaction_map,bind_map_left]
   exact congrArg _ (funext hk)
 
+/-- The meaning of the catching `try` (`Py.catchRaised`, `Stmt.tryExcept`) agrees with the
+translation's `attempt`: `attempt body` is `body` run in `try:` with the value `True`, and `False`
+from the handler of `except Exception`. A normal outcome passes through, `raised` runs the
+handler, and `died` passes through without it. -/
+theorem attempt_eq_catchRaised (body : M Unit) :
+    attempt body = Py.catchRaised ((fun _ => true) <$> body) (pure false) := by
+  apply M.ext; intro e w
+  unfold attempt Py.catchRaised
+  rw [map_run]
+  rcases body e w with ⟨_|_|_,_,_⟩ <;> rfl
+
 theorem step_map {α β : Type} (r : Ref) (f : α → β) (m : M α) :
     Endpoint.step r (f <$> m) = f <$> Endpoint.step r m := by
   unfold Endpoint.step

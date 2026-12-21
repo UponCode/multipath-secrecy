@@ -31,6 +31,14 @@ mkdir -p .lake/audit
 # The project modules and the list of public theorems are taken from Audit.lean.
 ARGS="$(lake env lean scripts/ExportArgs.lean)"
 MODS="${ARGS%% -- *}"
+# Every file of proofs/ is an audited module (Audit itself is the audit).
+FILES="$(cd proofs && find . -name '*.lean' ! -path './Audit.lean' | sed 's|^\./||; s|\.lean$||; s|/|.|g' | sort)"
+LISTED="$(printf '%s\n' $MODS | sort)"
+if [ "$FILES" != "$LISTED" ]; then
+  echo "The files of proofs/ and projectModules of Audit.lean differ:"
+  diff <(printf '%s\n' "$FILES") <(printf '%s\n' "$LISTED") || true
+  exit 1
+fi
 NAMES="${ARGS#* -- }"
 COUNT="$(printf '%s\n' "$NAMES" | wc -w | tr -d ' ')"
 echo "Public theorems: $COUNT"
@@ -44,7 +52,35 @@ for T in fixture_all fixture_bound fixture_four_epochs fixture_link fixture_slac
 done
 # The main results of the Python semantics as well.
 for T in controller_start_composed core_start_composed endpoint_start_composed \
-    Core_status_sem Core_status_bob; do
+    Core_status_sem Core_status_bob controller_start_reachable \
+    Program.controller_start_reachable Program.controller_receive_reachable \
+    Program.controller_finish_reachable Program.controller_recoverPrefix_reachable \
+    Program.controller_settle_reachable Program.controller_select_reachable \
+    Program.controller_start_composed Program.controller_receive_composed \
+    Program.controller_finish_composed Program.controller_recoverPrefix_composed \
+    Program.controller_settle_composed Program.controller_open_composed \
+    Program.controller_select_composed Program.provisionPair_composed \
+    Program.controller_revoke_composed Program.controller_fail_composed; do
+  case " $NAMES " in
+    *".Host.Py.$T "*) ;;
+    *) echo "Missing from the export: $T"; exit 1 ;;
+  esac
+done
+for T in python_every_history pyHistory_eq pyProvisioned_eq history_world_bounded; do
+  case " $NAMES " in
+    *".Host.$T "*) ;;
+    *) echo "Missing from the export: $T"; exit 1 ;;
+  esac
+done
+# The joined history of the Python controller over all eleven commands (`Python.Joined`),
+# with the call trees of `rotate`, `offer` and `release` (`Python.CommandTrees`).
+for T in Joined.next_eq Joined.history_eq Joined.all_histories Joined.live_eq Joined.experiment_eq \
+    Joined.pointwise Joined.bound Program.controller_rotate_composed \
+    Program.controller_offer_composed Program.controller_release_composed \
+    Program.prog_openWithReceipt Program.prog_handOver Program.prog_takeOver Program.prog_provision \
+    Program.prog_newStore Program.prog_matches SourceBindings.dispatch_eq SourceBindings.program_eq \
+    SourceContext.block_eq SourceRun.all_histories SourceRun.experiment_eq SourceRun.pointwise \
+    SourceRun.score_eq SourceRun.bound; do
   case " $NAMES " in
     *".Host.Py.$T "*) ;;
     *) echo "Missing from the export: $T"; exit 1 ;;
@@ -96,10 +132,11 @@ echo "Theorems checked: $DONE of $COUNT, chunks: $PART"
 
 echo "== 4. Lean byte vectors and two local devices"
 PY=python3
-if ! "$PY" -c 'import sys; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&1; then
+if ! "$PY" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
   PY=python
 fi
 "$PY" -B scripts/check_rules.py
+"$PY" -B scripts/check_bindings.py
 lake env lean --run pilot/Vectors.lean | "$PY" -B pilot/test_pilot.py --from-lean
 
 echo "== 5. Two processes, three routes: delivery, delays, restarts, corruption"

@@ -17,12 +17,14 @@ What is checked is that each stated theorem follows from the definitions. The ch
 four parts, all run by `bash scripts/check.sh`.
 
 1. The Lean 4.36.0 kernel accepts every module, built with `warningAsError = true`.
-2. The audit in `proofs/Audit.lean` collects, for every declaration of the 274 project modules
+2. The audit in `proofs/Audit.lean` collects, for every declaration of the 365 project modules
    (auxiliary declarations included), the axioms it depends on, and fails if any is outside
    `propext`, `Classical.choice`, `Quot.sound`. An unfinished proof appears as `sorryAx` and
    `native_decide` as `Lean.ofReduceBool`, so both are rejected; so is any custom `axiom`. The
    module list of the audit is the same as in `lakefile.toml`, where the folders `proofs/Fixture/`
-   and `proofs/Python/` are one library each.
+   and `proofs/Python/` are one library each. The audit fails if a module outside the toolchain is
+   loaded and not listed, or listed and not loaded, and the script fails if a file of `proofs/` is
+   not listed.
 3. Every public theorem of those modules is exported with all its dependencies by `leanexport`
    and re-checked by the independent kernel `nanoda`, with the same three axioms permitted and
    any other axiom a hard error. The names are passed in chunks; the script compares the number
@@ -32,11 +34,18 @@ four parts, all run by `bash scripts/check.sh`.
    check is incomplete.
 4. Bench steps (section 6), which do not bear on the proofs.
 
-In the last complete run the axiom audit covered 23 867 declarations and nanoda re-checked
-7 808 of 7 808 public theorems. The script also fails if one of the main results of sections
+In the last complete run the axiom audit covered 29 474 declarations and nanoda re-checked
+9 312 of 9 312 public theorems. The script also fails if one of the main results of sections
 3.28 and 3.29 (`fixture_all`, `fixture_bound`, `fixture_four_epochs`, `fixture_link`,
-`fixture_slack_small`, `fixtureN_all`, `fixtureN_bound`, `fixtureN_link`, `epoch_slack_small`) is
-missing from the exported names.
+`fixture_slack_small`, `fixtureN_all`, `fixtureN_bound`, `fixtureN_link`, `epoch_slack_small`),
+or of sections 3.30 and 3.31 is missing from the exported names: the composed theorems of
+`Python.Tree`, `Core_status_sem`, `Core_status_bob`, the composed and reachable theorems of
+`Python.Program`, `history_world_bounded`, `pyProvisioned_eq`, `pyHistory_eq`,
+`python_every_history`, the joined history (`Py.Joined.next_eq`, `history_eq`, `all_histories`,
+`live_eq`, `experiment_eq`, `pointwise`, `bound`), and the call trees of its three commands
+(`Py.Program.controller_offer_composed`, `controller_release_composed`,
+`controller_rotate_composed`, `prog_handOver`, `prog_takeOver`, `prog_provision`,
+`prog_newStore`, `prog_matches`, `prog_openWithReceipt`).
 
 The trusted base is therefore: the Lean kernel or, independently, the nanoda kernel; the three
 axioms above; the Lean elaborator only insofar as it produced the terms that the kernels check;
@@ -1627,14 +1636,19 @@ files at the end represent the state that history reaches.
   Unknown syntax is an error, not a silent skip. Decorators and argument lists
   are compared as well. A leaf of the translation is one SQL statement, one file
   operation or one byte comparison; its Lean meaning is written by hand in
-  `scripts/host_table.py` and `scripts/host_lifecycle.py`. Thirty-two further
-  functions, among them the transaction wrapper, the hash class and the file
-  primitives, keep their hand-written meaning and are locked by the SHA-256 of
+  `scripts/host_table.py` and `scripts/host_lifecycle.py`. Thirty-eight further
+  functions, among them the transaction wrapper, the `with` protocol of `Core`, the hash class and
+  the file primitives, keep their hand-written meaning and are locked by the SHA-256 of
   their text (`host_table.LOCKED`), with the Lean name of that meaning recorded
   beside each one. A call from a translated method to a project function that
   has neither a translation nor a lock nor a recorded reason stops the build
-  (`host_ast.covered`). Planted-defect runs over the proofs are what found the
-  need for that rule.
+  (`host_ast.covered`; the comparison is by the short name of the function).
+  Planted-defect runs over the proofs are what found the need for that rule.
+  What the sources say outside the bodies of their functions is compared with a
+  stored hash as well (`host_ast.skeleton`, `host_table.SKELETONS`): imports,
+  constants, base classes, decorators, fields, method names, signatures, and
+  the `global` statements of the bodies. A change there stops the build until
+  the meaning of the names in the translated bodies is read again.
 * **Execution model.** `HostRuntime.lean` gives the monad of the translation:
   a result (`ok`, `raised`, `died`), an environment of faults, sample bytes,
   identifier tokens and caller choices, and a world of store files, anchors,
@@ -1908,19 +1922,45 @@ the proofs are in `proofs/Python/`.
     sequences of one kind compared element by element, a list never equal to a tuple, handles
     and stream positions compared by identity and by fields. Other objects are never equal,
     not even to themselves, which is narrower than CPython;
-  - `+` on integers and byte strings, `-` and `*` on integers, `<`, `<=`, `>` and `>=` on
-    integers, slices of byte strings with negative and clamped bounds, and comprehensions and
+  - `+` on integers, byte strings and tuples, `-` and `*` on integers, `<`, `<=`, `>` and `>=` on
+    integers, slices of byte strings, tuples and lists with negative and clamped bounds, `x[i]` on a
+    tuple or a list for a constant `i ≥ 0` (`itemAt`), and comprehensions and
     generator expressions, evaluated eagerly into a list. Generator expressions represented by
     `.comp` in this dump are consumed by `tuple`. Other generator uses, including those in `any`
     and `executemany`, occur within trusted leaves;
   - assignment with unpacking of tuples and lists of two or more names, `if`, `for`, `return` and
     `raise`;
   - `with`: a generator context manager runs the body at its single `yield`;
-  - `try` whose handler re-raises, and calls with positional arguments.
+  - `try` whose handler re-raises, a catching `try: body` / `except Exception [as x]: handler`
+    whose handler need not re-raise (`Stmt.tryExcept`, used by `Controller.revoke`, section
+    3.31), and calls with positional arguments.
 
   A program runs in the monad `M` of the translation, with the same environment of faults,
   coins and tokens and the same world of files and process memory. Exceptions are not typed:
   every exception is the outcome `raised`, so `try: body except E: raise F` is `body`.
+  - `except Exception` catches every `raised` outcome of its body. This is a modelling choice:
+    CPython's handler lets pass the exceptions that are not instances of `Exception`
+    (`KeyboardInterrupt`, `SystemExit`, `GeneratorExit`), which the model does not have. A lost
+    process (`died`) passes through without the handler, and so do a normal outcome and a
+    `return` of the body. This is the translation's `attempt` (`attempt_eq_catchRaised`). The
+    dump refuses a handler of any other class that does not re-raise.
+  - The handler runs on the locals from before the `try`, where CPython keeps what the body
+    bound before it raised. The dump refuses a `try` whose body may bind a local that is read
+    outside the body: a Python name it stores, the target of an augmented assignment, or the
+    output of a statement leaf in its dump (`shares.append(x)` writes `shares`); a read is a name
+    load or the target of an augmented assignment. It also refuses a `try` that holds a `yield`.
+    So the difference does not arise in the dump. The re-raising `try` has the same check for
+    the reads of its handler. A `try` leaves the function only if its body and every handler do
+    (`host_ast.ends`, for the dump and the translator alike).
+  - The name of `except Exception as x` is the placeholder `.obj .other` in the handler, a value
+    other than `None`, and is unbound after the handler, as in CPython.
+  - `raise X(...)` and `raise X(...) from y` raise without evaluating the exception or its cause.
+    CPython evaluates both first. The dump accepts only operands without effect: names,
+    constants, operators, comparisons, `and`/`or`, subscripts, tuples, lists, f-strings, and
+    calls by name of an exception class (a builtin subclass of `Exception`, or one of the four
+    modules whose body is a docstring or `pass`) or of `str`, `repr` and `len`. The same holds for
+    a `raise` inside the text of a table entry.
+    An evaluation that fails raises in CPython as well.
 * **The syntax of the 21 functions as CPython parses it** (`Python.Ast`). It is written by
   `scripts/python_dump.py` from the Python sources and compared with them in step 4 of
   `scripts/check.sh`.
@@ -1933,7 +1973,10 @@ the proofs are in `proofs/Python/`.
     arguments in source order, the call in parameter order), and an argument after a default that
     is not a constant. The semantics itself ignores extra values passed to a body.
   - A call is resolved by the name of the method. The tree has no subclass that overrides one of
-    its methods.
+    its methods. That is read from the source; step 4 stops when anything outside the function
+    bodies changes (`host_table.SKELETONS`, section 3.27): a base class, an overriding method, an
+    import, a rebinding in a class or module, a field of a dataclass, a constant. A rebinding made
+    inside a function body, such as `setattr` on a class, is not looked for.
 * **Leaves.** A subtree that matches an entry of `scripts/host_table.py` is a leaf. Its meaning is
   the Lean text of that entry, which is also the meaning the translation gives it. Both sides of
   every theorem use the same leaf, so no theorem here checks a leaf. A leaf is one of these:
@@ -1945,7 +1988,7 @@ the proofs are in `proofs/Python/`.
   - an entry whose Lean text ignores part of its Python text, for example
     `width = 4 if ep.stream or self._transition() else 3`, which is `let width := 4` (the store
     is streaming), or `random_bytes(width)`, which is `coin`. Each one is named in the notes of
-    the dump.
+    the dump, except type tests and tests of `None` fixed to a constant.
 
   Some entries give the translation's representation of a value rather than the Python value,
   for example a number for `None` or a bool for a truthiness test. For three kinds of syntax the
@@ -1962,7 +2005,14 @@ the proofs are in `proofs/Python/`.
 * **Encoding** (`Python.Enc`):
   - numbers are `int`, byte strings `bytes`, roles the strings `"alice"` and `"bob"`;
   - pairs are tuples, lists are lists, handles are object references;
-  - the dict returned by `Core.status` is the tuple of the five keys the translation keeps.
+  - the dict returned by `Core.status` is the tuple of the five keys the translation keeps, and
+    `status()[key]` is the call of `status()` followed by the read of the component of that key
+    (`statusKey`): the dict of a handle of Bob, with `None` under `remaining_starts` and
+    `remaining_answers`, is never decoded as a whole;
+  - the owner of a pair in the site ledger is an `OwnerId` (`Python.Rows`): the translation's
+    number 0 is Python's `None` (the default `owner=None` of `witness`, and `NULL` in the column
+    after `reserve`), any other number is a text. This holds for the `owner` parameter of
+    `witness`, the owner column of a row and `self._owner`.
 
   A leaf decodes its arguments to Lean values and raises when one does not decode, for example
   a negative number where a natural number is expected. `Python.Sem` raises as well on an
@@ -1981,12 +2031,14 @@ the proofs are in `proofs/Python/`.
 * **`status()` of Alice: `Core_status_sem`.** For a handle of Alice whose store satisfies
   `StartsWithinCap` (the start counter does not exceed the start cap of the handle), `status()`
   returns the encoded status.
-  - Without the condition the two programs differ. Python computes
+  - Without the condition the two values of `status()` can differ. Python computes
     `rotation_starts - starts` in integers; the translation computes it in natural numbers,
     which cut a negative difference to 0, and `Core.start` refuses when the value is 0.
   - Python checks the condition when it opens a store (`Endpoint.__init__`) and keeps it when
-    it spends a start (`UPDATE ... WHERE value<?`). That it holds in every reachable world is not
-    proved here.
+    it spends a start (`UPDATE ... WHERE value<?`). Section 3.31 proves a weaker form in every
+    world that the translated controller reaches: for each opened handle that is fresh for its
+    store (`CapFits`, `history_capFits`). That is enough for `start`; the other trees need no
+    condition (`Core_status_int`).
 * **`status()` of Bob: `Core_status_bob`.** For a handle of Bob, `status()` returns the status
   with `None` under `remaining_starts` and `remaining_answers`. The translation has numbers
   there. In the tree, the only call of `status()` on Bob's handle is in `_authorize`, which
@@ -2025,7 +2077,10 @@ the proofs are in `proofs/Python/`.
    CPython's read could fail.
 4. **The frozen functions.** `_guard`, `publish`, the transaction wrapper and the other texts
    locked in `host_table.LOCKED`.
-5. **Placeholders** for values with no Lean counterpart. The theorems are proved with the
+5. **Placeholders** for values with no Lean counterpart. The pair of paths of `*_files(...)` is
+   the handle of the files (the store path) and the placeholder `.obj .other` (the anchor path);
+   a constructor `Core(...)` is `__init__` run on that handle, and `_Store(...)` in
+   `Core.__init__` is `Endpoint.__init__` on the handle of the Core. The theorems are proved with the
    placeholder `.obj .other` in these places, and the bodies do not read them, except the
    registry path, which only the test `path is None` reads:
    - the registry path of the controller, which is a value other than `None`;
@@ -2041,19 +2096,492 @@ the proofs are in `proofs/Python/`.
 6. **Numbers for texts.** The owner, stamp and pair of the site ledger, the session label, the
    anchor identities and the text fields of the policy and of the request are text or bytes in
    Python and numbers in the translation, with 0 for `None`. A one-to-one map makes `==` and
-   truthiness agree. The empty string is the exception: an owner `""` against a row whose owner
-   is `NULL` is unequal in Python and equal in the translation (the owner test of `witness`).
+   truthiness agree. For the owner the map is written out (`OwnerId`): `None` is 0, so
+   `witness(..., owner=None)` against a row whose owner is `NULL` is equal on both sides, as in
+   Python. An owner `""`, which Python never stores, has no value.
 7. **The call depth.** The tree is five calls deep, and every composed theorem holds for every
    larger bound.
 
 **Not covered.**
 
-* The other 60 translated methods.
+* The other translated methods: section 3.31.
 * `witness` with no registry (`path is None`), which the translation does not model.
-* That `StartsWithinCap` and the counter limits hold in every reachable world.
 * A semantics of `return` after the `yield` of a generator, or of a second `yield`.
 * The string `"waiting_for_receipt"`, which the translation maps to the same status word as
-  `"waiting_receipt"`; the encoding writes that word as the second.
+  `"waiting_receipt"`; the encoding writes that word as the second (section 3.31).
+
+### 3.31 The Python controller over whole histories
+
+Section 3.30 composes the call tree of `Controller.start`. This section composes the other entry
+points, removes the conditions on the world for the worlds that the controller reaches, and joins
+all eleven commands into one statement about whole histories. Everything that section 3.30 says about
+what is compared with what, the encoding and what the theorems rest on holds here as well, except
+that in `prog` the decorator `_guard` and `_publish` run as Python (below) and the trees are six
+or seven calls deep. Names
+are relative to `Retry.Renewal.Onward.Lifetime.Transition.Stream.Host`; the proofs are in
+`proofs/Python/`.
+
+**Coverage.**
+
+* `scripts/python_dump.py` dumps all 81 translated functions into `Python.Ast`, and step 4 of
+  `scripts/check.sh` compares the dump with the sources.
+* The dump writes some statements as Python where the translator's table has an entry, so that the
+  calls in them run as Python: in `Controller.rotate`, `a.offer_rotation(*left)["state"]`,
+  `b.take_rotation(ticket, *right)`, `x.activate(taken["document"], a.session)["state"]` and
+  `with Core(*left)`, `with Core(*right)` (`DUMP_PY` in `scripts/python_dump.py`; `*left` passes
+  the pair of paths of `left = _files(...)`, and a key of the dict that a handoff returns is a leaf
+  over its value); in `Controller.release`, `not self._agree(issued, fetched)`; in
+  `Core.take_rotation`, `self.status()["state"] not in ("frozen", "closed")`, a leaf over the
+  state read from `status()`; in `_local_batch`, `ep._take_chunk(name, purpose="local")`; in
+  `Controller._matches`, the two tests that return `False`, operand by operand; in `create` and
+  `_new_store`, the call of `provision`; and in `provision`, the tests of `None`, the opening row
+  `tuple(opening) + (RECEIPT_ATTEMPTS,)`, whose constant the dump reads from the source, and the
+  identity of the anchor file. In `hand_over` and `take_over`, the statements that call
+  `_paths`, `_new_store`, `_take_chunk`, `_successor` and `_finish` are Python, and
+  `return refused(...)` is the body of the nested function `refused`. Each substitution is named in the
+  notes of the function, except type tests and tests of `None` that a table entry fixes to a
+  constant.
+  `Controller.release` has one leaf of the dump alone: `issued.request` is `requestOf issued`
+  (the joined history, below).
+  One leaf runs a translated function: the loop over the recovery rows in `Endpoint.__init__` is
+  `Endpoint.reload` of `HostSource`, which calls the translation's `fromRaw` and leaves out Python's
+  tests of the frame lengths and names. No other leaf does.
+* 80 of the 81 functions (all but `Controller.release`) have a theorem of their own
+  (`Python.Methods`): the body, run on encoded arguments, gives the encoded result of the
+  translation, with the specifications of the callees as hypotheses, some under a condition on the
+  store or on the arguments, stated in the theorem.
+  Such a theorem says nothing about the callees. Only the composed theorems below are about whole
+  call trees; for `Controller.release` that is `controller_release_composed`.
+* `prog C n` (`Python.Program`) is the table of the 81 dumped functions, in which every call runs
+  the callee as Python, at most `n` calls deep. The composed theorems cover the trees of
+  `Controller.__init__` and `provision_pair` (from every environment and world; for
+  `provision_pair` a registry other than `None` and `1 ≤ label + sessions`), `Controller.close`,
+  `revoke` and `_fail` (from every environment and world), and `start`, `receive`, `finish`,
+  `recover_prefix`, `settle` with both its branches and `_select`. Inside these trees every call of
+  a translated function runs as Python, `status()[key]` included, except the `fromRaw` of that one
+  leaf.
+* The decorator `_guard` of `start`, `receive`, `finish`, `recover_prefix` and `offer` runs as
+  Python in `prog` (`Python.Guard`). The dump does not cover decorators, so the body of
+  `guarded` is written by hand as syntax of `Python.Sem` (`guardAst`): the call of the
+  undecorated method, then `self._publish(req.serial)`, then its value. Step 4 of the check
+  compares the text of `_guard` with a stored SHA-256, and the methods of `Controller` that
+  carry the bare decorator `_guard` with these five (`guard_source`). The hash only detects a
+  change of the Python text; that `guardAst` renders it is checked by reading. The binding of
+  `wraps`, the other decorators and a rebinding of `_guard` in the module or the class are covered
+  by `host_table.SKELETONS` (section 3.27). The Lean list of wrapped methods in
+  `progTree` is kept in step with the checked list by hand. So the dumped `_publish`, with `_marks`, `_floor`, `_stage`, `_commit`
+  and `witness`, runs as Python after these commands. `_publish` agrees with the translation on
+  the worlds where the policy row agrees with the controller memory and the serial
+  (`PolicyAgrees`); `_authorize` leaves the row so, and the rest of each body keeps it, so the
+  composed theorems need no further condition. Section 3.30 keeps the frozen leaf
+  `Controller.guard` in `startProg`.
+* `controller_revoke_composed`: `Controller.revoke` run as Python gives the encoded result of the
+  translation from every environment and world.
+  - Its two blocks `try: ... except Exception as exc: local_error = exc` (and `site_error`) are
+    the catching `try`; the translation writes each as `attempt` and keeps a Bool where Python
+    keeps the exception or `None`. The tests `local_error is not None` and
+    `site_error is not None` are dumped as Python, not as their table entries.
+  - `if self._registry is not None` is the table leaf `true` (the controller's registry is the
+    placeholder `.obj .other`, a configured path); the call of `witness(..., revoke=True)` runs as
+    Python with that placeholder.
+  - `updated.rowcount` is the row count of the update (the representation `_x.rowcount` of the
+    table), `local_error = site_error = None` is two assignments, and `status = ...`, which the
+    translation drops, is computed and only read by a `raise` operand, which is not evaluated.
+  - `controller_fail_composed`: `Controller._fail` calls it and raises, from every world.
+* `controller_settle_composed` covers both branches of `settle`: with `retire_pair=True` and an
+  outstanding name below 12 Python calls `revoke`, run as Python, and returns the string
+  `'retired'`. The dump writes that string as Python; the table entry `'"retired"'`, which
+  writes the translation's `true`, is not applied. `settleVal true` is `'retired'`.
+* The other three commands (`Python.CommandTrees`), from every environment and every world unless
+  said otherwise:
+  - `controller_offer_composed` (calls at least seven deep): `Controller.offer` with its decorator
+    run as Python, and so do `offer_rotation` and `hand_over`.
+    `_publish` agrees because the policy row agrees with the serial after the body: `_authorize`
+    leaves it so and `offer_rotation`, the store that `hand_over` provisions included, keeps the
+    row, the pair and the epoch (`okInto_offerBody`, `Python.CommandKeep`);
+  - `controller_release_composed` (six deep): `_matches` runs as Python; `_publish(req.serial,
+    names)` runs as Python with the names (`prog_publish_names`, whose `witness` is
+    `witness_commit_names`), and the policy row agrees because `_select`, `issue_local`,
+    `fetch_local` and the tests keep it, and `_fail` never returns (`okInto_releaseBody`);
+  - `controller_rotate_composed` (six deep): `Controller.rotate`, with `hand_over`, `take_over`,
+    `provision` and the activation of the new store run as Python. `open_with_receipt` agrees
+    from every world (`Endpoint_openWithReceipt_sem`), also on an opening row with no check left.
+
+**The worlds that the controller reaches** (`Python.ReachBound`, `Python.Reachable`).
+
+* `history_world_bounded`: in the world after any list of commands of the translated controller
+  (`Process.history` from `provisioned`, for any provisioning parameters and environments), every
+  store has its start counter within its start cap and its answer counter within its answer cap,
+  and every opening row has at least one receipt attempt left. The proof goes through the
+  specification. The initial state satisfies the bounds, each of the 25 steps keeps them, and the
+  files represent the state of a history (`every_history`).
+  - `history_capFits`: in those worlds, every handle that is fresh for its store has a start
+    counter within the handle's cap.
+  - `history_answers_bounded` gives `answers ≤ max_answers`, the condition under which the leaf
+    `max_answers-answers` subtracts as SQLite does.
+* Python's `status()` from every world (`Core_status_int`): in the model it returns the status
+  with `remaining_starts` the integer `rotation_starts - starts`, which can be negative, and with
+  the remaining answers given by the leaf in natural numbers (CPython's integers agree with it
+  while `answers ≤ max_answers`, as in every reached world). Its components
+  `state` and `outstanding` are the translation's on every world (`StatusAt`). The trees of
+  `receive`, `finish`, `recover_prefix`, `settle` (both branches; `revoke` reads no status) and
+  `_select` read only those two components, and `_authorize` discards the dicts it reads. So these trees agree with the
+  translation from every environment and every world (`controller_*_any`). `start` reads the
+  remaining starts. It agrees on every world in which every handle satisfies `CapFits`: the body
+  of `Endpoint._step` runs only on a handle that is fresh for its store.
+* `controller_start_reachable` (for `startProg` of section 3.30 and for `prog`),
+  `controller_receive_reachable`, `controller_finish_reachable`,
+  `controller_recoverPrefix_reachable`, `controller_settle_reachable` and
+  `controller_select_reachable`: each tree agrees with the translation in the world after any
+  list of commands of the translated controller, from every environment, with no condition on the
+  world. The condition of `settle` on its arguments remains: the position is a Python value that
+  decodes to the position of the translation. `controller_revoke_composed` holds from every
+  world, so `revoke` needs no reachable form.
+
+**Whole histories** (`Python.PyHistory`).
+
+* `Process.pyHistory` runs the Python model over a list of commands as `Process.history` runs
+  the translation. Each command other than closing calls its entry in `prog` on encoded
+  arguments (`Process.pyNext`). An exception raised by a command of a running controller leaves it running and shows nothing; one
+  raised by the constructor, or a lost process, ends the process, and closing ends it without a
+  call. `revoke` returns `None`, which
+  the translation does not show, so the process keeps no value for it. The constructor gets the values
+  `root` and `registry`. The controller object is any value `v`, and calls may be `n+7` deep for
+  any `n`. The process keeps the Python value of each call.
+* The commands covered (`Command.Covered`) are construction, closing, `start`, `receive`,
+  `finish`, `recover_prefix`, `revoke`, and `settle` with any `retire_pair` (a `Loose Bool`:
+  Python's `True`, `False`, or the placeholder of any other value) when the position
+  has a Python value (`posVal`). A position has one if it is not a `StreamPosition`, or if it is
+  one whose session is a natural number and whose generation and name are integers at least 0.
+  `release`, `offer` and `rotate` are not covered here (the joined history below covers all
+  eleven); for a list that contains one, `Process.pyHistory` gives nothing.
+* `pyHistory_eq`: from the process that the translated provisioning leaves, the Python process
+  over any list of covered commands ends in the same process (the same files and memory). It
+  returns the Python values of what the translated controller shows (`Shown.py`: the encodings
+  of section 3.30, and for `settle` the string `'retired'` after a retirement and the value `None`
+  of an application settlement).
+* `pyProvisioned_eq`: `provision_pair` run on the Python model ends in the same process as the
+  translated provisioning, for a registry other than `None` and `1 ≤ label + sessions` (the last
+  label `label + sessions - 1` is not negative, so both compute it alike).
+* **`python_every_history`.** Assume a registry other than `None` and `1 ≤ label + sessions`.
+  Then,
+  for any samples, tokens, faults, caller behaviour and restarts in the environments, and any
+  list of covered commands, `provision_pair` and then the controller, both run on the Python
+  model, return the Python values of the shown part of one history of the specification from a
+  common fresh seed, and the files at the end represent the state that history reaches. This is
+  `every_history` of section 3.27 carried from the translation to the Python model.
+  - `n` is any number (calls at most `n+7` deep). The controller object `v` and `root` are any
+    values and are not read: the controller's attributes are the controller memory of the
+    world, and the files are the handles of the translation. `registry` is read only by
+    provisioning, as `registry is not None`; the controller's own registry is the placeholder
+    `.obj .other`, a configured path.
+  - Python's texts and byte strings (client, purpose, pair, label, session) are the
+    translation's natural numbers, and Python's type checks on them are refusals that the
+    environment may choose.
+* It rests on everything listed in section 3.30 (the parser and `Python.Sem` against CPython,
+  the leaves, the reads that the translation leaves out, the frozen functions other than
+  `_guard` and `_publish`, the placeholders, numbers for texts), on the hand-written
+  syntax `guardAst` of `_guard` and the test `if path is None` of `witnessPathAst` (step 4 compares
+  the Python text of both with stored forms, see "Source bindings" below), and on everything `every_history` rests on (section 3.27).
+
+**The joined history of all eleven commands** (`Python.Joined`). Names here are relative to
+`Retry.Renewal.Onward.Lifetime.Transition.Stream.Host.Py.Joined`.
+
+* **One step.** `next C n v root registry m e c` runs the command `c` in the process `m`. Nine
+  commands (`start`, `receive`, `finish`, `recover_prefix`, `settle`, `revoke`, `release`, `offer`,
+  `rotate`) are, while the controller runs, one call of their entry in `prog` on encoded
+  arguments, calls at most `n+7` deep (`Process.pyCall`): a value is kept (except that of
+  `revoke`), the outcome `raised` leaves the controller running and shows nothing, a lost process
+  ends it. A process that is not running is left as it is. The entries of `start`, `receive`,
+  `finish`, `recover_prefix` and `offer` are the hand-written wrapper `guardAst`, which calls the
+  dumped body. `construct` is one call of `Controller.open` on a process whose handles are cleared:
+  its value is not kept, and `raised` ends the process, as a lost process does. `close` calls
+  nothing: it clears the handles and ends the process, and the dumped `Controller.close` has its
+  own theorem (`Program.prog_close`).
+  - `release r xs`, `offer r` and `rotate r t` call `Controller.release`, `Controller.offer` and
+    `Controller.rotate` of `prog` (`Python.CommandTrees`);
+  - `settle r p b` is `Process.pyNext` on `settle r (normal p) b`. A position with no Python value
+    (`posVal p = none`: a `StreamPosition` whose fields have other types or are negative) is
+    represented by `.other`, the placeholder `.obj .other` of a value that is not a
+    `StreamPosition`. `settle_normal`: the translation's `Controller.settle` is the same
+    computation on `normal p` as on `p`, since no such position equals an outstanding spot. That
+    CPython's `settle` raises on such a position as on `.other` (by its type tests or its
+    comparison with the outstanding position) is read from the source, not proved;
+  - every other command is `Process.pyNext` of the previous section.
+
+  The step returns the Python value of what is shown (`showVal`): `Shown.py`, except that a batch
+  is its encoding `enc b`. `raised` is also the outcome in the model of a value that does not
+  decode, an operation outside the subset, an unbound local, an unknown name and a call deeper than
+  the bound. `readValue`, which `history` uses, gives `none` both for a command that shows nothing
+  and for a value that does not read back; by `next_eq` the second does not happen in these
+  processes.
+* **`next_eq`.** In the process after any list `pre` of commands of the translated controller
+  from the translated provisioning (`provisioned`, any parameters and environment), one step of
+  `next` on any of the eleven commands with any environment takes the step of `Process.next` and
+  returns `showVal` of what it shows. There is no condition on the command, its arguments or the
+  world; `n`, `v`, `root` and `registry` are any. For `start`, `receive`, `finish`,
+  `recover_prefix` and `settle` the theorem uses the reachable theorems above; the others hold
+  from every world.
+* **`history_eq`.** For any boot record `b`, list `pre` and list `cs` of commands with their
+  environments, the joined history (`history`: the steps of `next`, each Python value read back by
+  `readValue`) from the process after `pre` is `Execution.trace` of the translated controller over
+  `cs`: the same process at the end and the same shown value, or none, for each command.
+* **`live_eq`.** For any participant `p` (`Peer`) and words `ws`, the interactive run `live`, in
+  which `p` chooses each command from the values that this interpreter has returned, is `trace`
+  over `p.script`, the commands that `p` chooses against the translated controller.
+* **`all_histories`.** Assume a registry other than `None` and `1 ≤ label + sessions`. For any
+  boot record and any list of commands of all eleven kinds with their environments,
+  `provision_pair` run as Python (`booted`, calls at most `n+7` deep) and then `history` give a
+  process `z` and values `ys`, and there are states `st0` and `st` with
+  `Initial label limit starts sessions st0`, `History C st0 (ys.filterMap id) st` and
+  `Represents z st`. This is `python_every_history` without `Command.Covered`, with the shown
+  values read back from the Python values.
+* **`experiment_eq`.** Under the same two conditions, for the profile `profile6`, any participant
+  `p`, boot record `b` and words `ws`: the online run (`online`: Python provisioning, then `live`)
+  gives `(z, xs)`, `Execution.experiment b p ws` gives `(t, xs)` with the same `xs`,
+  `Represents z t` and `SafeSize t` hold, and the identifiers of the issued batches are distinct.
+* **`pointwise` and `bound`**, for the fixed client of `n` epochs of section 3.29
+  (`Fixture.systemN n`), a registry other than `None` and `Adm n`:
+  - `pointwise`: for every key `k ∈ fullKeys` and tape `cs ∈ tapes 6 0 n`, with the seed
+    `pack k`, the statement of `experiment_eq` holds, and for every test the real side of
+    `byteMachine` on `k` and `cs` is the test of the visible log of `xs`;
+  - `bound`: the two inequalities of `fixtureN_bound` hold with `score` in place of the host
+    score. `score` counts, over every 2272-byte seed and every tape of `n` bundles, the runs of
+    the joined history whose network log passes the test; `score_eq` shows that it is the host
+    score. Calls may be `depth+7` deep for any `depth`.
+* In `release`, `issued.request` is represented by `requestOf issued` (`Python.Records`): the batch
+  with no identifiers and no keys. Its Python value is `((session, generation, names), (), ())`,
+  the value of a `LocalBatch` with empty tuples, where CPython passes the
+  `LocalRequest(session, generation, names)`. The dumped `fetch_local` decodes its argument as a
+  `Batch`, and its type tests of the request are table leaves fixed to `false`. The translation
+  passes the batch itself; `Core.fetchLocal` reads only the label, the generation and the names
+  (`fetchLocal_fields`, `fetchLocal_request`). The leaf is the entry `issued.request` of
+  `DUMP_LEAVES` in `scripts/python_dump.py`, applied in `Controller.release` only and named there
+  as a representation; `regressions` checks that it is accepted there and that
+  `fetched.request`, `issued.identifiers`, and the same text in `Controller.agree` are refused.
+  Since the type tests are fixed, the model does not tell `fetch_local(issued)` from
+  `fetch_local(issued.request)`; step 4 does, since after that change the dump differs from
+  `Python.Ast`.
+* These theorems rest on everything that `python_every_history` rests on and on the trusted
+  leaves listed next.
+
+**Source bindings.** Step 4 regenerates [SourceBindings](proofs/Python/SourceBindings.lean)
+with [source_bindings.py](scripts/source_bindings.py). It reads the parameter lists of
+the 81 Python definitions, specializes five recognized decorators for positional calls
+and checks the initial guard of `witness`. It takes the order of entries from `Program`
+and checks exact coverage. The source-to-Lean name map, parser, recognizers, default
+argument conventions and representation of values remain trusted. The result starts
+after argument normalization. It does not implement arbitrary Python argument binding.
+
+* `Py.SourceBindings.program_eq` proves equality of the generated and original method and
+  generator tables at every call depth. Unrecognized names raise in both tables.
+* [SourceRun](proofs/Python/SourceRun.lean) uses the generated table for provisioning
+  and for calls from the eleven commands. Closing is still a process operation.
+  `all_histories` and `experiment_eq` inherit the registry and label conditions above.
+  `pointwise` and `bound` keep the same fixed client, honest delivery, horizon and
+  observations as their `Joined` counterparts. This adds no probability claim for
+  arbitrary command histories.
+* [check_bindings.py](scripts/check_bindings.py) compares runtime and parsed signatures
+  and exercises decorator order, context exit and an absent witness path in Python.
+  These tests do not prove that CPython implements `Python.Sem`.
+
+**Trusted leaves.** Every part of the eleven commands and of `provision_pair` in `prog` whose
+meaning is not the Python text run by `Python.Sem`. Each item ends in a label: the Lean theorem
+that is its bridge, or "open: read, not proved". A comparison of a text or of a hash in step 4
+detects a change of the Python source; it is not a proof of what the source means.
+
+1. **No translated function is a trusted entry.** All 81 are dumped, and `prog` runs each
+   through its dumped body (`witness` with its first test replaced, item 5). Two things in `hand_over` and `take_over` stay outside:
+   - `self._again(...)` in the branch `if again:` of `hand_over` calls a method that is not
+     translated, so the call raises in `prog`. `Endpoint_handOver_sem` is stated for
+     `again=False`, which `Core.offer_rotation`, the only caller among the translated
+     functions, passes. For `again=True`:
+     open: read, not proved.
+   - The placeholders `.obj .other` for the texts of the names of the spent keys and for
+     `hashlib.sha256(ticket).digest()`, which the dumped bodies of `_successor` and `_remember` do not
+     read. Python's `_remember` writes both into the row of `transition`; the model's record leaves
+     these columns out. The theorems of these two hold for any value there: `Endpoint_successor_sem`,
+     `Endpoint_remember_sem`.
+2. **The leaves of the dump**, whose meanings are the Lean texts of the entries of
+   `scripts/host_table.py` and `scripts/host_lifecycle.py`, and of `DUMP_LEAVES`, `OVER_CALL`
+   and `OPAQUE` in `scripts/python_dump.py`. Both sides of every theorem use the same leaf, so the
+   theorems do not check them. One of them runs a translated
+   function (`Endpoint.reload`, which calls `fromRaw`: Coverage, above). Step 4 compares the
+   dump with `Python.Ast`, so a change of the Python text of a leaf is detected, and
+   `regressions` checks for the leaves of the dump alone what they accept and refuse. By kind:
+   - SQL statements on a device store, the policy and the site ledger (`Sql.*`, `Policy.*`,
+     `Site.*`), and the context managers of their transactions (`transaction`, `connection`).
+     Open: read, not proved.
+   - File operations: the anchor and the staged files (`readMark`, `publishMark`, `moveStaged`,
+     `peek`, `look` for the existence of files). Open: read, not proved.
+   - Attributes of the controller, a Core and its endpoint (`self? Control.*`, `attr`, `setAttr`,
+     `closeHandle`), where a Core and its endpoint are one handle, and the recovery
+     loop `Endpoint.reload`. Open: read, not proved.
+   - The `with` protocol of `Core` (`coreBlock`, `Python.Records`, in `rotate` and
+     `provision_pair`): `__enter__` returns the handle, `__exit__` closes it, never raises and never
+     suppresses an exception. `withCore_eq` links it to the translation's `withCore`.
+     Step 4 recognizes the four method bodies. `Py.SourceContext.block_eq` proves the
+     modelled entry, exit and close sequence equals `coreBlock` on success, exception
+     and process death. The bodies in that module
+     and its rule of the `with` statement (`runBlock`) are written by hand; step 4 compares the
+     Python bodies with texts stored in `source_bindings.py`, not with the Lean ones. `runBlock`
+     drops the value of `__exit__`, which CPython reads to suppress an exception; here it is `None`
+     (`leave_eq`). Treating the endpoint as the same handle, and clearing the pending data and
+     closing the database as `closeHandle`, which never fails: open: read, not proved.
+   - Refusals that the environment may choose (`mayRefuse`, entries of kind `c`), and random
+     values (`token`, `coin`). Open: read, not proved.
+   - One condition whose answer is a choice of the environment (`choice`): in `take_over`, the test
+     that the decrypted block is a ticket of this session and version (prefix, version, purpose,
+     profile and role codes, both labels, count, trailing zeros, order of the names, direction).
+     Both answers are possible in the model: on one it refuses the ticket and commits the deletion of
+     the intent, on the other it goes on. So the theorems do not say when Python takes which; the
+     ticket is still compared with the expected one, and the names with `[8, 9, 10]`.
+     Open: read, not proved.
+   - The facts of the profile (`host_table.FIXED`), constants such as `true` for "the store is a
+     stream store", and the type tests of a value whose type is fixed here (`type(batch.request)
+     is not LocalRequest` is `false` in `_matches`), and what `_new_store` passes on of the store it
+     rotates: `_batch_only` is `true`, `status` is `false`, the direction is `"alice-to-bob"`.
+     `profile_sources` checks the arguments of the calls that create the stores, by name.
+     The leaves that write the rows of `config` and `options` in `provision` leave out the name of
+     the profile, the direction, `strict`, `status`, the flag `anchor` and `CONTROL_VERSION`: no
+     theorem says what Python stores for them. Open: read, not proved.
+   - The decision trees of `stream_rules` (`rule Dispatch.*`): `scripts/rule_ast.py` writes them
+     from the parsed Python expressions and compares them in step 4. Open: read, not proved (the
+     translation of the six expressions).
+   - Byte operations (`slice`, `number`, `word`, `xorBytes`), the cryptographic functions of the
+     profile (`C.receipt`, the round hash in `Endpoint.roundTag` and `Endpoint.verify`),
+     `heldSecret` and `nextLabel`. In `take_over`, `C.ticket` and `xorBytes` are total, where Python
+     raises on two lengths that differ. Open: read, not proved.
+   - `issued.request` as `requestOf issued` for `fetch_local`: `fetchLocal_request`.
+   - The count of receipt checks that `open_with_receipt` writes back (`UPDATE opening SET
+     attempts_left=?`): the leaf takes Python's integer and stores it as a natural number. SQLite
+     stores the integer, which is -1 on a row with no check left; the model stores 0. Both are at
+     most 0, and the row is deleted before the transaction ends. Open: read, not proved.
+   - `status()[key]` as a component of the tuple of the kept keys (`statusKey`):
+     `Core_status_sem`, `Core_status_bob`, `Core_status_int` for the tuple; that the other keys of
+     the dict are not read: open: read, not proved.
+   - The other representations: a dict as the tuple of the keys the translation keeps (`Answer`,
+     `Handover`), the value of `activate` as its state (`Word`), `None` or a `LocalBatch` as
+     `Option Batch` (`type(batch) is not LocalBatch` is `batch.isNone`), `OwnerId`, the handle of
+     the files for a pair of paths (`Ref.mk role depth`, the anchor path being `.obj .other`), the
+     profile `PILOT_6` as `.obj .other`, and the staging name `staged(path)` as the pair of the
+     text `"staged"` and the handle (`Enc Slot`, `Python.Records`). Open: read, not proved.
+3. **The frozen functions**: the 38 functions and classes of `host_table.LOCKED` (among them
+   `Profile`, whose properties are the widths, `transaction`,
+   `_files`, `_row`, `_record`, `_whole`, `_held_secret`, `_ticket`, `_result`, `_read_mark`,
+   `_publish_mark`, `move_once`, `peek`, `xor_bytes`, `ToeplitzHash` and the cuts of the receipt),
+   which the leaves use through hand-written Lean definitions. Step 4 compares the text of each
+   with a stored hash and so detects a change. `_guard` is one of them; in `prog` its body is
+   `guardAst` (item 4), and the dumped `_publish` runs as Python. Open: read, not proved.
+4. **`guardAst`**, the body of `_guard`, written by hand. Step 4 compares the text of `_guard` with a
+   stored SHA-256 and the methods that carry it with a list (`guard_source`), and so detects a
+   change of either. `SourceBindings.dispatch_eq` proves that the wrapper which
+   `source_bindings.py` writes for each of the five methods, with the parameters read from the
+   source, is the one in `prog`. The script holds that wrapper as a template written by hand beside
+   the stored text of `_guard`. That either renders `_guard`: open: read, not proved.
+5. **`witnessPathAst`**, the dumped `witness` with Python's own test `if path is None: return` in
+   place of the table leaf `false`, written by hand. For a path other than `None` it is the
+   dumped body: `witness_path_ne`. Step 4 recognizes the Python test and the generated
+   branch agrees with the table by `SourceBindings.bind_witness`. That the
+   branch renders the test, Python identity and the representation of a path: open: read, not proved.
+
+**Where Python and the translation differ.** For each difference: whether a call of the
+controller can reach it, whether its caller can see it, and what closes it.
+
+* **Integers against natural numbers.**
+  - `status()` computes `rotation_starts - starts` and the SQL leaf of the answers computes
+    `max_answers - answers`, in integers; the translation computes both in natural numbers.
+    In the worlds that the controller reaches the answers difference does not arise
+    (`history_answers_bounded`), and the starts difference does not arise for an opened handle
+    that is fresh for its store (`history_capFits`), the only kind on which `start` reads it.
+    The other trees read neither value (`Core_status_int`).
+  - `Endpoint.open_with_receipt` computes `left -= 1` in integers, so on a row with no check
+    left it is -1 where the translation has 0. The dump keeps the integer, and the leaf that
+    writes it back stores a natural number ("Trusted leaves", item 2). Both sides then delete the
+    row and give the store up, so the body agrees with the translation from every world
+    (`Endpoint_openWithReceipt_sem`). In the reached worlds a row has at least one check left.
+  - `reserve` computes `last = label + count - 1` in integers. Python refuses a label of eight
+    zero bytes and a count below 1 before it subtracts; in the dump those checks are refusals the
+    environment may choose. The theorems of `reserve` and `provision_pair` assume
+    `1 ≤ label + count` (`1 ≤ label + sessions`), a condition on the arguments that every
+    argument Python accepts satisfies.
+* **`Core.offer_rotation` with `again=True`.** Python raises, because the profile sets a session
+  cap; the translation has no such argument and hands the session over. No call passes `again`:
+  the dump binds the default `False`, and the theorem of `Core.offer_rotation` is for
+  `again=False`, so a call with `True` would break its proof.
+* **`None` where the translation returns a value.** `Controller._select` returns `None`; the
+  translation returns the checked names, and its `Controller.release` reads them where Python
+  reads its own argument. `controller_select_composed` states the Python value. On the
+  application path `Controller.settle` returns `None` where the translation returns `false`, and
+  on the retirement path the string `'retired'` where it returns `true`;
+  `controller_settle_composed` states the Python value (`settleVal`).
+* **The keys of a refusal of `take_over`.** Python returns `reason` and `final` as well; the
+  translation keeps the state and an empty document (`Answer`), so a change of `reason` or `final`
+  is not detected. `Core.take_rotation` and the controller do not read them; `pilot/link.py`,
+  which is outside these theorems, does.
+* **The names of `release`.** Python accepts only a tuple of names. `.val xs` stands for a tuple and
+  is written as the list `enc xs`; the type test is inside the leaf `blockNames`, so the model does
+  not tell a list from a tuple. A Python list given as argument is represented by `.other`.
+* **Exceptions that `revoke` records.** Python keeps the exception (or `None`) in `local_error`
+  and `site_error`; the translation keeps a Bool. In the model the exception is the placeholder
+  `.obj .other`, and only `is not None` and the cause of a `raise` read it. Its `except
+  Exception` catches every exception of the model; a CPython exception that is not an
+  `Exception` would pass there, and the model has none. The dump refuses a `raise` of such a
+  class; one that CPython itself raises, such as
+  `KeyboardInterrupt`, is outside the model.
+* **The owner of a site row.** `provision_pair` passes `owner=None` to `witness`, and the reserved
+  row has a `NULL` owner. The encoding `OwnerId` writes the number 0 as `None`, so the dumped
+  `witness` compares `None` with `None`, as Python does.
+* **The order of `_floor` in `_publish`.** Python calls `self._floor()` only after the row of the
+  binding agrees with the controller's pair, depth and serial; the translation calls it first.
+  When the row does not agree both raise, but the translation reads three more times, each of
+  which may meet a fault, so a lost process there is `died` in the translation where Python
+  raised. `Controller_publish_sem` holds where the row agrees (`PolicyAgrees`), which
+  `__init__` establishes, and which `_authorize` establishes and the bodies of `settle` and of
+  the four decorated commands keep (`okInto_startBody` and the others).
+* **Two status words.** The translation maps `"waiting_receipt"`, a state of `status()`, and
+  `"waiting_for_receipt"`, a state that `open_with_receipt` returns, to one word, which the
+  encoding writes as `"waiting_receipt"`. Step 4 of the check (`receipt_words` in
+  `scripts/python_dump.py`) checks two syntactic facts. No comparison in the four sources has
+  either string, or a literal tuple, list or set that contains one, as an operand. The
+  controller reads the value of `activate` only as `[...]["state"] != "opened"`. A branch
+  through a name, a substring test, `match` or another call path would not be detected.
+* **Facts of the profile.** The dump and the translation treat every store as streaming, managed
+  and strict, with both caps set (`host_table.FIXED`). The leaf of `Endpoint.finish` leaves out
+  the test `seen["profile"] != self.profile.name`. Step 4 (`profile_sources`) checks three
+  calls by name:
+  - `provision_pair` is the only caller of `create`, with `stream=True`, `managed=True` and both
+    caps passed through;
+  - `create` is the only caller of `provision` in `core.py`, with `PILOT_6` and strict counting,
+    and `controller.py` does not call `provision`;
+  - in `Endpoint`, `_new_store` is the only caller of `provision`, and it copies the profile,
+    strict counting, streaming, management and both caps of the store it rotates.
+  Under the arguments of the theorems the caps are integers. So the stores that these calls
+  write have streaming, management, strict counting, both caps and the profile of the store they
+  came from, and the dropped test cannot fire on them. Not checked: `mark` and `anchor` not
+  `None`, calls through attributes, other modules, the module-level functions of
+  `oem_pilot.py`, and stores written by anything else.
+* **Bob's `status()`.** Python returns `None` under `remaining_starts` and `remaining_answers`
+  for a handle of Bob; the translation returns numbers. The dump reads one key of the status at
+  a time (`statusKey`), and the sources read those two keys only in `Core.start` and in the
+  refill planner, both after `_side("alice")`. Bob's whole dictionary reaches only
+  `Controller.status()`, which is not translated.
+* **A registry.** The translation of `provision_pair` always reserves and witnesses a site row;
+  Python does so only when `registry` is not `None`. `provisionPair_composed` and
+  `python_every_history` assume a registry, the registered profile of section 3.27.
+
+**Not covered.**
+
+* In `python_every_history`, the commands `release`, `offer` and `rotate`; the joined history
+  covers all eleven commands, and what in them is trusted is listed under "Trusted leaves".
+* Exception types: `except Exception` catches every exception of the model, and a handler of a
+  other class that does not re-raise is refused by the dump, and a bare `except:` is refused as
+  well.
+* A `StreamPosition` given to `settle` whose fields have other types or are negative, except
+  through its representation by `.other` in the joined history.
+* `provision_pair` with `registry=None`.
+* That CPython runs the parsed bodies as `Python.Sem` does, and the meaning of the leaves
+  (section 3.30 and "Trusted leaves" above).
 
 ## 4. Assumptions that are not theorems
 

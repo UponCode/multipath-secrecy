@@ -9,12 +9,12 @@ namespace Py
 positional arguments, `owner=` and `expected=(stamp,)` by keyword, every other keyword parameter
 at its default (`False`, `None`, `()`). The translation receives the same values, with `0` for the
 default `None` of `successor`, `[]` for `names` and `none` for `label`; it reads none of the
-three when `publish` is false. The dump is the one with the table leaf for `path is None`. -/
+three when `publish` is false. The owner is an `OwnerId` (`None` for the owner 0). The dump is the one with the table leaf for `path is None`. -/
 theorem witness_auth (C : Crypto) (meth : Methods) (gens : Gens) (path : Val)
     (pair epoch serial : Nat) (marks : Nat × Nat) (owner s : Nat) :
     run meth gens ["path", "pair", "epoch", "serial", "marks", "publish", "revoke", "owner", "claim",
       "expected", "successor", "names", "label"] (witnessAst C)
-      [path, enc pair, enc epoch, enc serial, enc marks, .bool false, .bool false, enc owner,
+      [path, enc pair, enc epoch, enc serial, enc marks, .bool false, .bool false, enc (OwnerId.of owner),
         .bool false, .tuple [enc s], .none, .tuple [], .none] =
     enc <$> witness pair epoch serial marks false false owner false [s] 0 [] none := by
   simp [run,argsEnv,exec,execOne,evalE,evalL,evalAnd,evalOr,evalCmp,lookupM,bindNames,Locals.set,
@@ -37,7 +37,8 @@ theorem witness_auth_path (C : Crypto) (meth : Methods) (gens : Gens)
     (pair epoch serial : Nat) (marks : Nat × Nat) (owner s : Nat) :
     run meth gens ["path", "pair", "epoch", "serial", "marks", "publish", "revoke", "owner", "claim",
       "expected", "successor", "names", "label"] (witnessPathAst C)
-      [.obj .other, enc pair, enc epoch, enc serial, enc marks, .bool false, .bool false, enc owner,
+      [.obj .other, enc pair, enc epoch, enc serial, enc marks, .bool false, .bool false,
+        enc (OwnerId.of owner),
         .bool false, .tuple [enc s], .none, .tuple [], .none] =
     enc <$> witness pair epoch serial marks false false owner false [s] 0 [] none := by
   rw [← witness_auth C meth gens (.obj .other) pair epoch serial marks owner s]

@@ -32,15 +32,35 @@ epochs, and the bound is `2ε_n < n · 2^-123` with `ε_n = n (13/2^128 + 6/2^87
 (`fixtureN_all`, `fixtureN_link`, `fixtureN_bound`, `epoch_slack_small`; proofs in
 `proofs/Fixture/N*.lean`).
 
-These results are about the Lean translation of the controller. For the 21 functions in the
-call tree of `Controller.start`, Lean compares a model of the parsed Python bodies with the
-translated program. Both use the same hand-written leaves. Given `StartsWithinCap` for the first
-handle, `controller_start_composed` proves equality of the outcome, environment and world in this
-model. Outside that condition the intermediate remaining-starts calculation can differ because
-Python uses integer subtraction and the translation uses natural subtraction. Correspondence with
-CPython and the concrete effects of the leaves remain trusted. The proofs are in `proofs/Python/`, and
+These results are about the Lean translation of the controller. All 81 translated
+functions are dumped from their parsed Python bodies, and 80 of them (all but
+`Controller.release`) have a theorem against the translated program in a Lean model of the
+Python subset, some under a condition on the store or the arguments, `Controller.release` a composed
+one; both sides use the same hand-written leaves. The model has no exception
+types: its `except Exception` catches every exception. The call trees of provisioning,
+construction and all eleven commands are composed, and in every world that the controller
+reaches they agree with the translation with no condition on the world (`controller_*_reachable`;
+the theorems of `revoke`, `offer`, `release`, `rotate`, construction and provisioning hold from
+every world).
+`python_every_history` carries `every_history` (section 3.27 of SOUNDNESS) to this model, for a
+registry other than `None` and `1 ≤ label + sessions`. Over any list of these commands,
+`provision_pair` and the controller run on the model return the Python values of the shown part
+of one history of the specification, and the files represent its state. That list has no
+`release`, `offer` or `rotate`, and no `settle` whose position has no Python value.
+`Python.Joined` covers all eleven commands: closing ends the process without a call, every
+other command is one call of its entry in the program (the dumped trees, five of them behind the
+hand-written wrapper of `_guard`). `Joined.all_histories` (whole histories) and
+`Joined.experiment_eq` (the interactive experiment) assume a registry other than `None` and
+`1 ≤ label + sessions`; `Joined.pointwise` and `Joined.bound`, for the fixed client of `n` epochs,
+assume such a registry and an admissible `n`.
+A `settle` position with no Python value is represented there by the placeholder of another
+value. Correspondence with CPython, the concrete effects of the leaves
+and the hand-written renderings of `_guard` and of one test of `witness` remain trusted; section
+3.31 of SOUNDNESS lists every trusted part. The proofs are
+in `proofs/Python/`, and
 [SOUNDNESS §3.30](SOUNDNESS.md#330-the-python-controller-against-its-translation-the-call-tree-of-controllerstart)
-states the result, its trusted base and what it does not cover.
+and [§3.31](SOUNDNESS.md#331-the-python-controller-over-whole-histories) state the results, their
+trusted base and what they do not cover.
 
 One result about the executable reference receiver concerns a full reserve of eight
 root sendings (`Octet.pilot3_eight`). Assume one secret uniform hash key and eight independent
@@ -210,7 +230,7 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 | `proofs/HostGame.lean` through `proofs/Registry.lean` (`HostGame`, `JournalGame`, `Dispatcher`, `Online`, `Six`, `Launch`, `Registry`) | The byte-level game `byteMachine`, executions of the translated controller under a dispatcher that observes one route, the host score, `online_privacy`, `check`, `to_experiment`, `four_epochs` and the fixed client. [SOUNDNESS §3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client). |
 | `proofs/Fixture.lean`, `proofs/Fixture/` | The proofs for the fixed client: one step lemma per command of the four epochs, the game side, the simulation, `fixture_all`, `fixture_bound`, `fixture_four_epochs`, `fixture_link`, the numbers of the bound (`Fixture/Numbers.lean`) and their exact statements (`Fixture/Status.lean`). The files `Fixture/N*.lean` state the same for any admissible session cap, with one set of step lemmas for a symbolic epoch, derived by a script that is not in the repository. `Fixture/NStatus.lean` compares `fixtureN_all` and `fixtureN_bound` at `n = 4` with the four-epoch results. The step lemma files were produced mechanically; Lean checks every proof. |
 | `scripts/host_ast.py`, `scripts/host_table.py`, `scripts/host_lifecycle.py` | The translator from the Python syntax tree to `proofs/HostSource.lean`, the hand-written meanings of the leaves and the locked texts. |
-| `proofs/Python.lean`, `proofs/Python/`, `scripts/python_dump.py` | A Lean semantics of the Python subset, the syntax of the call tree of `Controller.start` as CPython parses it (written by the script and compared with the sources by the check), one theorem per function against the translation, and `controller_start_composed` for the whole tree. [SOUNDNESS §3.30](SOUNDNESS.md#330-the-python-controller-against-its-translation-the-call-tree-of-controllerstart). |
+| `proofs/Python.lean`, `proofs/Python/`, `scripts/python_dump.py` | A Lean semantics of the Python subset; the syntax of the 81 translated functions as CPython parses it (written by the script and compared with the sources by the check, which also checks the profile of the stores and the two receipt states); a theorem against the translation for 80 of them and a composed one for `Controller.release`; composed theorems for the call trees of provisioning, construction and all eleven commands (those of `rotate`, `offer` and `release` in `proofs/Python/CommandTrees.lean`); bounds on the counters in every reached world; `python_every_history` over whole histories of eight commands; and the joined history of all eleven commands (`proofs/Python/Joined/`). `scripts/source_bindings.py` writes the table of calls from the parameter lists of the sources (`SourceBindings.lean`, `program_eq`), `SourceRun.lean` states the joined results for that table, `SourceContext.lean` treats the `with` protocol of `Core`, and `scripts/check_bindings.py` compares the signatures with those of the loaded modules. [SOUNDNESS §3.30](SOUNDNESS.md#330-the-python-controller-against-its-translation-the-call-tree-of-controllerstart), [§3.31](SOUNDNESS.md#331-the-python-controller-over-whole-histories). |
 | `pilot/HostRun.lean`, `pilot/check_host.py` | The translated controller executed with the profile-6 byte functions, beside the Python controller on the same scripts. |
 | `proofs/Attempt.lean` | The first attempts of a session against a plan of the game: the place and the name kept apart, the branch on a full set of frames computed from what the adversary reads, Bob's masks on both sides for the first attempts. |
 | `proofs/Stray.lean` | One window of the adversary's own frames before the first decision on the target attempt: the name of the first window from what the adversary reads, the game's own sending at the window's place or no step, Bob's masks on both sides, the stop of the game when the receiver accepts. |
@@ -242,7 +262,8 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 ## Reproducing the checks
 
 Install Lean through [elan](https://github.com/leanprover/elan); `lean-toolchain` pins
-`leanprover/lean4:v4.36.0`. Python 3.8 or later is needed for the bench; Node.js only for
+`leanprover/lean4:v4.36.0`. Python 3.9 or later is needed for `check.sh`
+(run with 3.13), 3.8 or later for the bench alone; Node.js only for
 `pilot/test_interop.py`, which skips its cases without it and is not part of `check.sh`, and
 for the JavaScript part of `pilot/test_receiver.py`, which is skipped without it.
 
@@ -275,7 +296,7 @@ independent re-check was skipped and the check is incomplete. The audit and
 independent theorem counts are printed by the check. The bench includes 144 endpoint and
 vector tests, 62 two-process tests, 26 reference-receiver tests, 15 whole-batch tests,
 7 lifetime tests, 10 document and chain tests, 13 streaming tests, 11
-management tests, 11 epoch tests and 19 publication tests. The build checks [generated decisions
+management tests, 11 epoch tests, 19 publication tests and 4 tests of the call boundary. The build checks [generated decisions
 and projected executions](pilot/CONFORMANCE.md) against Lean. For new isolated evaluations use [marker 4 with the local
 controller](pilot/CONTROLLER.md). Marker 3 remains a legacy experiment.
 Run the extended differential schedules separately as described there.

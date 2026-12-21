@@ -21,6 +21,15 @@ theorem enc_nat_def (n : Nat) : (enc n : Val) = .int n := by simp [enc,encNat]
     (@ite Out c h a b).andThen k = @ite (M Out) c h (a.andThen k) (b.andThen k) := by
   cases h <;> rfl
 
+@[simp] theorem bindExc_none (loc : Locals) : bindExc loc none = loc := rfl
+@[simp] theorem bindExc_some (loc : Locals) (x : String) :
+    bindExc loc (some x) = loc.set x (.obj .other) := rfl
+@[simp] theorem dropExc_next (x : String) (l : Locals) (g : Option Out) :
+    Out.dropExc (some x) (.next l g) = .next (l.del x) g := rfl
+@[simp] theorem dropExc_ret (x : Option String) (v : Val) : Out.dropExc x (.ret v) = .ret v := by
+  cases x <;> rfl
+@[simp] theorem dropExc_none (o : Out) : Out.dropExc none o = o := by cases o <;> rfl
+
 @[simp] theorem value_next (l : Locals) (g : Option Out) : (Out.next l g).value = .none := rfl
 @[simp] theorem value_ret (v : Val) : (Out.ret v).value = v := rfl
 @[simp] theorem gotM_some (l : Locals) (g : Out) : (Out.next l (some g)).gotM = pure g := rfl

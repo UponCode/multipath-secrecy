@@ -7,6 +7,7 @@ import host_ast
 import python_dump
 import rule_ast
 import release_ast
+import source_bindings
 
 
 def main():
@@ -24,6 +25,7 @@ def main():
     release_ast.verify(root)
     host_ast.verify(root, sys.argv[1:] == ["--write"])
     python_dump.verify(str(root), sys.argv[1:] == ["--write"])
+    source_bindings.verify(root, sys.argv[1:] == ["--write"])
     print("Stream decision source matches Lean")
 
 

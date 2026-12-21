@@ -6,11 +6,12 @@ namespace Py
 
 /-- The semantics of `site_ledger.witness`, called with every parameter bound (positional or by
 keyword) to the encoding of a Lean value, equals the translation `witness` on those values.
+The owner is passed as an `OwnerId` (`None` for the owner 0).
 `path` is any Python value: the dump takes the table leaf `path is None` ↦ `false`, so this
 statement does not cover the Python branch `path is None`; `witness_sem_path` does. Rows and
 optional rows are encoded as in `ExtW.lean` (the nine columns of the query). -/
 theorem witness_sem (C : Crypto) (meth : Methods) (gens : Gens) (path : Val) (pair : Nat) (epoch : Nat) (serial : Nat) (marks : Nat × Nat) (publish : Bool) (revoke : Bool) (owner : Nat) (claim : Bool) (expected : List Nat) (successor : Nat) (names : List Nat) (label : Option Nat) :
-    run meth gens ["path", "pair", "epoch", "serial", "marks", "publish", "revoke", "owner", "claim", "expected", "successor", "names", "label"] (witnessAst C) [path, enc pair, enc epoch, enc serial, enc marks, enc publish, enc revoke, enc owner, enc claim, enc expected, enc successor, enc names, enc label] = enc <$> witness pair epoch serial marks publish revoke owner claim expected successor names label := by
+    run meth gens ["path", "pair", "epoch", "serial", "marks", "publish", "revoke", "owner", "claim", "expected", "successor", "names", "label"] (witnessAst C) [path, enc pair, enc epoch, enc serial, enc marks, enc publish, enc revoke, enc (OwnerId.of owner), enc claim, enc expected, enc successor, enc names, enc label] = enc <$> witness pair epoch serial marks publish revoke owner claim expected successor names label := by
   simp [run,argsEnv,exec,execOne,evalE,evalL,evalAnd,evalOr,evalCmp,lookupM,bindNames,Locals.set,Val.truthy,witnessAst,witness]
   all_goals py_close
   -- Inside the connection: the two transactions agree on their bodies.
@@ -46,7 +47,7 @@ of the function as written equals the translation. The hypothesis `path ≠ None
 under which the translation (which has no `path`) and Python agree. -/
 theorem witness_sem_path (C : Crypto) (meth : Methods) (gens : Gens) (path : Val) (pair : Nat) (epoch : Nat) (serial : Nat) (marks : Nat × Nat) (publish : Bool) (revoke : Bool) (owner : Nat) (claim : Bool) (expected : List Nat) (successor : Nat) (names : List Nat) (label : Option Nat)
     (hp : path ≠ .none) :
-    run meth gens ["path", "pair", "epoch", "serial", "marks", "publish", "revoke", "owner", "claim", "expected", "successor", "names", "label"] (witnessPathAst C) [path, enc pair, enc epoch, enc serial, enc marks, enc publish, enc revoke, enc owner, enc claim, enc expected, enc successor, enc names, enc label] = enc <$> witness pair epoch serial marks publish revoke owner claim expected successor names label := by
+    run meth gens ["path", "pair", "epoch", "serial", "marks", "publish", "revoke", "owner", "claim", "expected", "successor", "names", "label"] (witnessPathAst C) [path, enc pair, enc epoch, enc serial, enc marks, enc publish, enc revoke, enc (OwnerId.of owner), enc claim, enc expected, enc successor, enc names, enc label] = enc <$> witness pair epoch serial marks publish revoke owner claim expected successor names label := by
   rw [← witness_sem C meth gens path pair epoch serial marks publish revoke owner claim expected
     successor names label]
   have he : eqSem path .none = false := by

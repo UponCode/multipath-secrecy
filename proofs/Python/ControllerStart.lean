@@ -17,20 +17,29 @@ theorem eqOn_guard {α : Type} {P : World → Prop} (req : Loose Request) {X₁ 
   unfold Controller.guard
   exact eqOn_bind_left _ h
 
-/-- `Controller.start` as Python runs it: the frozen decorator `_guard` around the body of the
-method, whose calls run as Python. -/
-theorem Controller_start_sem (C : Crypto) (meth : Methods) (gens : Gens) (self : Val)
+/-- The body of `Controller.start` inside its decorator, as the translation writes it inside
+`Controller.guard` (`start_guard` checks it against `HostSource.lean`). -/
+def startBody (C : Crypto) (req : Loose Request) : M (List Bytes) := do
+  let _ ← Controller.authorize req
+  let t2 ← self? Control.a
+  Core.start C t2
+
+theorem start_guard (C : Crypto) (req : Loose Request) :
+    Controller.start C req = Controller.guard req (startBody C req) := rfl
+
+/-- The dumped body of `Controller.start` (without its decorator) as Python runs it, with its
+calls run as Python, gives the encoded result of the translation's body `startBody` on worlds
+where the start counter of the controller's first handle is within its cap. -/
+theorem Controller_start_body (C : Crypto) (meth : Methods) (gens : Gens) (self : Val)
     (req : Loose Request)
     (hc_authorize : ∀ (v : Val) (r : Loose Request), EqOn (fun w => StartsWithinCap w.ctl.a w)
       (meth "Controller.authorize" [v, enc r]) (enc <$> Controller.authorize r))
     (hc_start : ∀ x, EqOn (StartsWithinCap x) (meth "Core.start" [enc x]) (enc <$> Core.start C x)) :
     EqOn (fun w => StartsWithinCap w.ctl.a w)
-      (Controller.guard req (run meth gens ["self","req"] (Controller_startAst C) [self, enc req]))
-      (enc <$> Controller.start C req) := by
+      (run meth gens ["self","req"] (Controller_startAst C) [self, enc req])
+      (enc <$> startBody C req) := by
   simp only [enc_ref] at hc_start
-  unfold Controller.start
-  rw [guard_map]
-  refine eqOn_guard req ?_
+  unfold startBody
   simp [run,argsEnv,exec,execOne,evalE,evalL,lookupM,Controller_startAst]
   refine eqOn_bind_map (Q := fun w => StartsWithinCap w.ctl.a w) enc (hc_authorize self req)
     (okInto_of_eqOn enc (hc_authorize self req) (okInto_of_sigKeep (sigKeep_authorize req) bySig_starts_ctl))
@@ -40,6 +49,20 @@ theorem Controller_start_sem (C : Crypto) (meth : Methods) (gens : Gens) (self :
   obtain ⟨hs,ha⟩ := h
   rw [ha] at hs
   exact hs
+
+/-- `Controller.start` as `startProg` runs it: the decorator `_guard` as the frozen leaf
+`Controller.guard` around the dumped body, whose calls run as Python. (`Python.Program` runs the
+decorator as Python: `Python.Guard`.) -/
+theorem Controller_start_sem (C : Crypto) (meth : Methods) (gens : Gens) (self : Val)
+    (req : Loose Request)
+    (hc_authorize : ∀ (v : Val) (r : Loose Request), EqOn (fun w => StartsWithinCap w.ctl.a w)
+      (meth "Controller.authorize" [v, enc r]) (enc <$> Controller.authorize r))
+    (hc_start : ∀ x, EqOn (StartsWithinCap x) (meth "Core.start" [enc x]) (enc <$> Core.start C x)) :
+    EqOn (fun w => StartsWithinCap w.ctl.a w)
+      (Controller.guard req (run meth gens ["self","req"] (Controller_startAst C) [self, enc req]))
+      (enc <$> Controller.start C req) := by
+  rw [start_guard,guard_map]
+  exact eqOn_guard req (Controller_start_body C meth gens self req hc_authorize hc_start)
 
 end Py
 end Retry.Renewal.Onward.Lifetime.Transition.Stream.Host

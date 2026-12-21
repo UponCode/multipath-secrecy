@@ -63,7 +63,11 @@ def ends(body):
     if isinstance(s, ast.With):
         return ends(s.body)
     if isinstance(s, ast.Try):
-        return ends(s.body)
+        # A handler that falls through continues after the `try`, so the `try` leaves the
+        # function only if its body and every handler do (or its `finally` does).
+        if s.finalbody and ends(s.finalbody):
+            return True
+        return ends(s.body) and all(ends(h.body) for h in s.handlers)
     return False
 
 
@@ -455,9 +459,9 @@ class Translator:
                     raise Unsupported("finally with handlers")
                 return go(list(s.body) + rest)
             h, = s.handlers
-            kind = T.HANDLERS.get(ast.dump(h.type))
+            kind = T.HANDLERS.get(ast.dump(h.type)) if h.type is not None else None
             if kind is None:
-                raise Unsupported("handler " + ast.dump(h.type))
+                raise Unsupported("handler " + (ast.dump(h.type) if h.type is not None else "bare"))
             if len(h.body) == 1 and isinstance(h.body[0], ast.Raise) and h.body[0].exc is not None:
                 return go(list(s.body) + rest)       # Another exception type. Still an exception.
             if kind == "all" and isinstance(h.body[-1], ast.Raise) and h.body[-1].exc is None:
@@ -560,6 +564,55 @@ def definitions(root):
     return out
 
 
+def canon(n):
+    """A syntax tree as text, the same on every version of Python that parses it alike (the format
+    of `ast.dump` is not): fields that are absent or empty, contexts and the kinds of string
+    literals are left out."""
+    if isinstance(n, ast.AST):
+        if type(n).__name__ == "Index":  # Python 3.8
+            return canon(n.value)
+        return "%s(%s)" % (type(n).__name__, ",".join(
+            "%s=%s" % (f, canon(v)) for f, v in ast.iter_fields(n)
+            if v is not None and v != [] and f not in ("ctx", "kind", "type_comment")))
+    if isinstance(n, list):
+        return "[%s]" % ",".join(map(canon, n))
+    return repr(n)
+
+
+def skeleton(source):
+    """A module without the bodies of its functions and without docstrings, as `canon` writes it: the imports, the constants and other statements of the module, the classes with their
+    bases, decorators, fields and method names, and the signatures and decorators of all functions
+    defined at module or class level. Of a function body only the `global` statements stay."""
+    module = ast.parse(source)
+
+    def strip(body):
+        first = body[0] if body else None
+        if (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)):
+            body = body[1:]
+        for n in body:
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                n.body = [g for g in ast.walk(n) if isinstance(g, ast.Global)]
+            elif isinstance(n, ast.ClassDef):
+                n.body = strip(n.body)
+        return body
+    module.body = strip(module.body)
+    return canon(module)
+
+
+def skeletons(root):
+    """What a name in a translated or dumped body stands for depends on the text outside the
+    bodies: an import, a base class, an overriding method, a field, a constant. The hash of the
+    skeleton of every source is compared with `host_table.SKELETONS`."""
+    for path in T.SOURCES:
+        digest = hashlib.sha256(
+            skeleton((root / path).read_bytes().decode("utf8")).encode("utf8")).hexdigest()
+        if T.SKELETONS.get(path) != digest:
+            raise ValueError("%s: a statement outside the function bodies changed; review what the "
+                             "names in the translated bodies stand for, then set its hash in "
+                             "host_table.SKELETONS to %s" % (path, digest))
+
+
 def covered(root, trees):
     """Every project function that a translated method calls must be translated as well,
     or be in LOCKED with an unchanged text, or be in UNUSED with a reason."""
@@ -606,6 +659,7 @@ def emit(root):
         out += indent(lines) + [""]
         if T.AFTER.get(spec.lean):
             out += [T.AFTER[spec.lean], ""]
+    skeletons(root)
     covered(root, trees)
     if missing:
         raise SystemExit("\n".join(missing))

@@ -5,12 +5,12 @@ set_option autoImplicit false
 # A semantics of the Python subset of the controller
 
 Values, expressions and statements of the part of the subset translated by `scripts/host_ast.py`
-that the call tree of `Controller.start` uses, and
-their meaning in the monad `M` of `HostRuntime.lean`: an exception is `raised`, a lost process
-is `died`, and no `except` clause catches the latter. Operations whose meaning is written by
-hand in `scripts/host_table.py` (SQL, files, attributes of a store, conditions the model leaves
-open) are leaves: an expression or statement node that carries its Lean meaning as a function
-on values.
+that the dumped functions use, and their meaning in the monad `M` of `HostRuntime.lean`: an
+exception is `raised`, a lost process is `died`, and no `except` clause catches the latter.
+Exceptions carry no type: `except Exception` catches every `raised` (`Stmt.tryExcept`), which is
+a modelling choice. Operations whose meaning is written by hand in `scripts/host_table.py` (SQL,
+files, attributes of a store, conditions the model leaves open) are leaves: an expression or
+statement node that carries its Lean meaning as a function on values.
 -/
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
@@ -61,6 +61,9 @@ abbrev Locals := String → Option Val
 
 def Locals.set (env : Locals) (x : String) (v : Val) : Locals := fun y => if y = x then some v else env y
 
+/-- Unbind a local, as `del x` does. -/
+def Locals.del (env : Locals) (x : String) : Locals := fun y => if y = x then none else env y
+
 /-- The outcome of running statements: the next state (locals and, in a generator, what the
 caller's `with` body produced at the `yield`), or a returned value. -/
 inductive Out where
@@ -83,6 +86,26 @@ def Out.gotM : Out → M Out
   | .next _ (some got) => pure got
   | _ => raise
 
+/-- `try: body` / `except Exception: handler` on outcomes: when the body raises, the handler
+runs from the environment and the world that the body left; a normal outcome (a value, which for
+statements includes a `return`) and a lost process (`died`) pass through. This is the
+translation's `attempt` with a handler (`attempt_eq_catchRaised` of `Python.Natural`). -/
+def catchRaised {α : Type} (body handler : M α) : M α := fun e w =>
+  match body e w with
+  | (.raised,e,v) => handler e v
+  | z => z
+
+/-- The locals of the handler of `except Exception as x`: `x` is bound to the placeholder
+`.obj .other`, the one value for every exception (exceptions carry no value here). -/
+def bindExc (loc : Locals) : Option String → Locals
+  | none => loc
+  | some x => loc.set x (.obj .other)
+
+/-- After the handler of `except Exception as x`, CPython deletes `x`. -/
+def Out.dropExc : Option String → Out → Out
+  | some x, .next loc got => .next (loc.del x) got
+  | _, o => o
+
 /-- Translated functions callable by name. -/
 abbrev Methods := String → List Val → M Val
 /-- Translated generator context managers, given the caller's `with` body. -/
@@ -102,7 +125,7 @@ inductive Expr where
   | tuple (xs : List Expr)
   | list (xs : List Expr)
   | ifexp (c a b : Expr)
-  /-- `a[lo:hi]`; a missing bound is the constant `None`. -/
+  /-- `a[lo:hi]` on bytes, a tuple or a list; a missing bound is the constant `None`. -/
   | slice (a lo hi : Expr)
   /-- `[body for xs in it]`, one generator without conditions. -/
   | comp (xs : List String) (it body : Expr)
@@ -124,8 +147,23 @@ inductive Stmt where
   | withGen (g : String) (args : List Expr) (body : List Stmt)
   /-- `for xs in it: body`, with unpacking when `xs` has several names. -/
   | for_ (xs : List String) (it : Expr) (body : List Stmt)
-  /-- `try: body` / `except BaseException: handler; raise`. -/
+  /-- `try: body` / `except BaseException: handler; raise`. The handler runs on the locals from
+  before the `try`; the dump refuses a body that may bind a local that the handler reads, as for
+  `tryExcept`. -/
   | cleanup (body handler : List Stmt)
+  /-- `try: body` / `except Exception: handler`, or `except Exception as x: handler`, whose
+  handler need not re-raise (`catchRaised`). Exceptions carry no type in this model, so the
+  handler runs on every `raised` outcome of the body: a modelling choice, since CPython's
+  `except Exception` lets exceptions of other classes pass. A normal outcome of the body, a
+  `return` included, and a lost process (`died`) pass through without the handler. The handler
+  runs on the locals (and the caller's outcome of a generator) from before the `try`, where
+  CPython keeps what the body bound before it raised. `scripts/python_dump.py` refuses a `try`
+  whose body may bind a local that is read outside the body (a Python name it stores, the target
+  of an augmented assignment, or the output of a statement leaf in its dump; a read is a name
+  load or the target of an augmented assignment), and a `try` that holds a `yield`, so the
+  difference does not arise in the dump. In the handler `x` is the placeholder `.obj .other` (`bindExc`), and it
+  is unbound after the handler (`Out.dropExc`), as in CPython. -/
+  | tryExcept (body : List Stmt) (x : Option String) (handler : List Stmt)
   | yield_
 
 /-- CPython `==` on the values here: `True == 1`, sequences of the same kind compare element by
@@ -167,6 +205,7 @@ def binSem : Op → Val → Val → M Val
   | .sub, .int a, .int b => pure (.int (a - b))
   | .mul, .int a, .int b => pure (.int (a * b))
   | .add, .bytes a, .bytes b => pure (.bytes (a ++ b))
+  | .add, .tuple a, .tuple b => pure (.tuple (a ++ b))
   | _, _, _ => raise
 
 /-- A Python slice bound on a sequence of length `len`: a negative bound counts from the end;
@@ -175,7 +214,7 @@ def sliceBound (len : Nat) : Val → M Nat
   | .int i => pure (if i < 0 then (len + i).toNat else min i.toNat len)
   | _ => raise
 
-/-- `b[lo:hi]` on bytes, with `None` for a missing bound. -/
+/-- `b[lo:hi]` on bytes, on a tuple or on a list, with `None` for a missing bound. -/
 def sliceSem : Val → Val → Val → M Val
   | .bytes b, lo, hi => do
     let l ← (match lo with
@@ -185,6 +224,22 @@ def sliceSem : Val → Val → Val → M Val
       | .none => pure b.length
       | v => sliceBound b.length v)
     pure (.bytes ((b.drop l).take (h - l)))
+  | .tuple xs, lo, hi => do
+    let l ← (match lo with
+      | .none => pure 0
+      | v => sliceBound xs.length v)
+    let h ← (match hi with
+      | .none => pure xs.length
+      | v => sliceBound xs.length v)
+    pure (.tuple ((xs.drop l).take (h - l)))
+  | .list xs, lo, hi => do
+    let l ← (match lo with
+      | .none => pure 0
+      | v => sliceBound xs.length v)
+    let h ← (match hi with
+      | .none => pure xs.length
+      | v => sliceBound xs.length v)
+    pure (.list ((xs.drop l).take (h - l)))
   | _, _, _ => raise
 
 /-- Bind the names of an assignment: one name, or unpacking a tuple or list of the same
@@ -291,6 +346,9 @@ def execOne (meth : Methods) (gens : Gens) (y : M Out) (loc : Locals) (got : Opt
     | _ => raise
   | .cleanup body handler =>
     Host.cleanup (exec meth gens y loc got body) (do let _ ← exec meth gens y loc got handler; pure ())
+  | .tryExcept body x handler =>
+    catchRaised (exec meth gens y loc got body)
+      (Out.dropExc x <$> exec meth gens y (bindExc loc x) got handler)
   | .yield_ => do
     let o ← y
     pure (.next loc (some o))
@@ -325,6 +383,24 @@ def genRun (meth : Methods) (gens : Gens) (params : List String) (body : List St
     (args : List Val) (act : M Out) : M Out := do
   let o ← exec meth gens act (argsEnv params args) none body
   o.gotM
+
+@[simp] theorem catchRaised_raise {α : Type} (handler : M α) :
+    catchRaised (raise : M α) handler = handler := rfl
+@[simp] theorem catchRaised_pure {α : Type} (a : α) (handler : M α) :
+    catchRaised (pure a : M α) handler = pure a := rfl
+
+/-- The statement is not empty: a body that raises runs the handler, which here binds `x`; after
+the handler `x` is unbound again. -/
+example (meth : Methods) (gens : Gens) (y : M Out) (loc : Locals) :
+    execOne meth gens y loc none (.tryExcept [.raise_] (some "x") [.assign ["r"] (.name "x")]) =
+      pure (.next (((loc.set "x" (.obj .other)).set "r" (.obj .other)).del "x") none) := by
+  simp [execOne, exec, evalE, lookupM, bindNames, bindExc, Out.dropExc, Locals.set,
+    raise_bind, Out.andThen]
+
+/-- A body that completes passes its outcome on without the handler. -/
+example (meth : Methods) (gens : Gens) (y : M Out) (loc : Locals) :
+    execOne meth gens y loc none (.tryExcept [.pass] none [.raise_]) = pure (.next loc none) := by
+  simp [execOne, exec, Out.andThen]
 
 end Py
 end Retry.Renewal.Onward.Lifetime.Transition.Stream.Host

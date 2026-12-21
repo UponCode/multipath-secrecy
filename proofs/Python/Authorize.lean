@@ -14,7 +14,7 @@ theorem Controller_authorize_sem (C : Crypto) (meth : Methods) (gens : Gens) (se
     (hc_floor : ∀ v, meth "Controller.floor" [v] = enc <$> Controller.floor)
     (hc_witness : ∀ (pair epoch serial : Nat) (marks : Nat × Nat) (owner s : Nat),
       meth "witness" [.obj .other, enc pair, enc epoch, enc serial, enc marks, .bool false,
-        .bool false, enc owner, .bool false, .tuple [enc s], .none, .tuple [], .none] =
+        .bool false, enc (OwnerId.of owner), .bool false, .tuple [enc s], .none, .tuple [], .none] =
       enc <$> witness pair epoch serial marks false false owner false [s] 0 [] none)
     (hc_status_a : ∀ x, EqOn (fun w => RoleIs x .alice w ∧ StartsWithinCap x w)
       (meth "Core.status" [enc x]) (enc <$> Core.status x))

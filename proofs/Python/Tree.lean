@@ -178,7 +178,8 @@ theorem prog_floor (v : Val) :
 
 theorem prog_witness (pair epoch serial : Nat) (marks : Nat × Nat) (owner s : Nat) :
     (startProg C (n+1)).1 "witness" [.obj .other, enc pair, enc epoch, enc serial, enc marks,
-      .bool false, .bool false, enc owner, .bool false, .tuple [enc s], .none, .tuple [], .none] =
+      .bool false, .bool false, enc (OwnerId.of owner), .bool false, .tuple [enc s], .none, .tuple [],
+      .none] =
     enc <$> witness pair epoch serial marks false false owner false [s] 0 [] none := by
   simp only [startProg,startTree,↓reduceIte]
   exact witness_auth_path C _ _ pair epoch serial marks owner s

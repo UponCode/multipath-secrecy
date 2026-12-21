@@ -512,12 +512,40 @@ LOCKED = {
     (OEM, "receipt_tags"): (
         "7898c0f9c3caf3f48238238014dbb85beabfa017a728d8c9cba286aac1c8bcc9",
         "Crypto.receipt"),
+        (OEM, "Profile"): (
+        "708f099125f10a24946af115084fd2c6268779cd77ae48499486d9de28c5c0a6",
+        "the widths of the table PROFILE: raw, share, seed, data_key, round_key"),
     (SITE, "_open"): (
         "b278cb7dbe0f66df118cf9d22ad7b3d8ca1d4dd5e84c967e14b6bbc556252cba",
         "connection"),
     (SITE, "location"): (
         "7c0c1ee223276e7c8e4518026fae0c01cc397cdf9ce633171c9eb785cd91af1b",
         "may refuse"),
+    (CORE, "Core.__enter__"): (
+        "e11a445075fd069ec109fdc8dc6c2a9d84abeace416080321d935fd1a1d3e401",
+        "coreBlock and withCore: the block gets the handle"),
+    (CORE, "Core.__exit__"): (
+        "f023484bdfb858cab3e3880261f9ea36482d5fe28c32f4bef34e2213dcc07a23",
+        "coreBlock and withCore: closes the handle, never suppresses an exception"),
+    (CORE, "Core.close"): (
+        "f42f56557237b4e664cb09c409f4cd7fbcc904d4b80f74bc32aad0095596e349",
+        "coreBlock and withCore: closes the endpoint"),
+    (CORE, "Core.session"): (
+        "ce0141d08a59cb8f4c4b825b990d15e94d3d5edee99aa15f39a026d8df321267",
+        "the label of the handle"),
+    (OEM, "Endpoint.close"): (
+        "0d86b88aed998ee069cf13c110abcccdd14b4e3682e1513c11093ade1bda4906",
+        "coreBlock and withCore: drops the pending state and closes the database"),
+}
+
+# What the source files say outside the function bodies (`host_ast.skeleton`): imports,
+# constants, base classes, decorators, fields, method names and signatures.
+SKELETONS = {
+    OEM: "0f3d64b375decd1f8bd72c655326d0fa075d5ced0b6c2a8141ff483a74b18914",
+    CORE: "2ab9b44ae767f2aecd6f4f0d2ce257b6190dffdb847f7d7070865b6b0d6e79ea",
+    CTL: "c247158563110f3053dfc6db960216348d978dae554934e3baecf71e7f62e07f",
+    SITE: "51d2d799b8cac99dd74581331675d4a1cdce8b3965b90357f6c2db1cf2cf43e1",
+    "pilot/stream_rules.py": "692c44c927bb9cb443b6b3afb6670f24623a7a1acba6ce1db56b2b8ec320d784",
 }
 
 # Called only in branches that the fixed profile removes, or checked elsewhere.

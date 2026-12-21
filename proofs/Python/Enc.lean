@@ -97,6 +97,24 @@ instance : Dec Status := ⟨fun
     pure { state := a, outstanding := b, startsLeft := c, answersLeft := d, prefixFailed := e }
   | _ => none⟩
 
+/-- `d[key]` on the dict that `Core.status` returns. The dict is represented by the tuple of the
+five keys that the translation keeps (`Enc Status`), and the subscript reads the component of its
+key, which is what Python's subscript of the dict returns. The dump writes it only for these five
+keys, so the last test never fails on a dumped program. -/
+def statusKey (k : String) : Val → M Val
+  | .tuple [a, b, c, d, e] =>
+    if k = "state" then pure a else if k = "outstanding" then pure b
+    else if k = "remaining_starts" then pure c else if k = "remaining_answers" then pure d
+    else if k = "prefix_failed" then pure e else raise
+  | _ => raise
+
+/-- `x[i]` on a tuple or a list, for a constant index `i ≥ 0`: the element, or `IndexError`. -/
+def itemAt (i : Nat) : Val → M Val
+  | .tuple xs | .list xs => match xs[i]? with
+    | some v => pure v
+    | none => raise
+  | _ => raise
+
 /-- Reading back what was written gives the value. -/
 class Round (α : Type) [Enc α] [Dec α] : Prop where
   round : ∀ a : α, Dec.dec (enc a) = some a
