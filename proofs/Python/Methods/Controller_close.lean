@@ -7,6 +7,7 @@ on the tests that both sides make. -/
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 theorem Controller_close_sem (C : Crypto) (meth : Methods) (gens : Gens) (self : Val) :
     run meth gens ["self"] (Controller_closeAst C) [self] = enc <$> Controller.close := by

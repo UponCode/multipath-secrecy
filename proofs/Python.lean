@@ -66,6 +66,9 @@ tree in which every call runs the body of the callee as Python, at most `n` call
   its store has its start counter within the handle's cap (`CapFits`). With `StatusAt` for the
   other trees, the composed theorems hold there with no condition on the world
   (`controller_*_reachable`).
+* `Python.Sizes`: in the same worlds the stored keys, blocks, masks, recovery rows and documents have
+  the widths that CPython tests (`HostSizes`), at the places where the code reads them; the default of
+  a leaf that reads with `getD` is never read (`two_routes`, `named_chunks`).
 * `Python.PyHistory`: `python_every_history` carries `every_history` to the Python model over
   any list of covered commands, for a registry other than `None` and `1 ≤ label + sessions`.
 * `Python.Joined`: one step for all eleven commands (`Joined.next_eq`), whole histories (`Joined.history_eq`, `Joined.all_histories`), the

@@ -20,6 +20,7 @@ its cap.
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- How a call binds its arguments, then the body of the callee. A class method gets its class,
 and `random_bytes` of `Endpoint.start`, when left out, gets its default `secrets.token_bytes`.
@@ -57,18 +58,18 @@ def startTree (C : Crypto) (m : Methods) (g : Gens) (f : String) (vs : List Val)
     | [_, r] => do
       let q ← (decM r : M (Loose Request))
       Controller.guard q (run m g ["self","req"] (Controller_startAst C) vs)
-    | _ => raise
-  else raise
+    | _ => bad
+  else bad
 
 /-- The generator context managers of the tree. -/
 def startGens (C : Crypto) (m : Methods) (g : Gens) (f : String) (vs : List Val) (act : M Out) :
     M Out :=
   if f = "oem_pilot.Endpoint._step" then genRun m g ["self"] (Endpoint_stepAst C) vs act
-  else raise
+  else bad
 
-/-- The program with calls at most `n` deep; a deeper call raises. -/
+/-- The program with calls at most `n` deep; a deeper call is outside the model (`bad`). -/
 def startProg (C : Crypto) : Nat → Methods × Gens
-  | 0 => (fun _ _ => raise, fun _ _ _ => raise)
+  | 0 => (fun _ _ => bad, fun _ _ _ => bad)
   | n+1 => (startTree C (startProg C n).1 (startProg C n).2,
             startGens C (startProg C n).1 (startProg C n).2)
 

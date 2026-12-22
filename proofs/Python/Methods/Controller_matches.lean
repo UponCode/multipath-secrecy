@@ -25,11 +25,13 @@ theorem eqSem_keyId (a b : KeyId) : eqSem (enc a) (enc b) = decide (a = b) := by
   simp only [enc_prod,eqSem,eqSem.eqSeq,eqSem_nat]
   by_cases h1 : l = m <;> by_cases h2 : n = k <;> by_cases h3 : j = i <;> simp [h1,h2,h3]
 
+variable [Stop] in
 /-- `==` on two lists of key identifiers. -/
 theorem cmp_eq_keyIds (xs ys : List KeyId) :
     cmpSem .eq (.list (xs.map enc)) (.list (ys.map enc)) = pure (decide (xs = ys)) := by
-  simp only [cmpSem,eqSem,eqSeq_enc eqSem_keyId]
+  simp only [cmpSem,eqSem,eqSeq_enc eqSem_keyId,Val.plain,Val.numBytes,plainSeq_enc,numBytesSeq_enc,Bool.and_self,Bool.not_false,↓reduceIte]
 
+variable [Stop] in
 /-- `Controller._matches` as Python runs it gives the encoded result of the translation, for `None`
 or a batch and a list of names, from every environment and world. A value that is not a
 `LocalBatch` is `None` here, and the type tests of the fields are the leaves `false`. -/

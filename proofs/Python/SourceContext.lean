@@ -7,14 +7,15 @@ The external action of clearing pending data and closing the database is closeHa
 The generator checks the four corresponding Python method bodies. -/
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py.SourceContext
+variable [Stop]
 
 def calls : Methods := fun f vs =>
   match vs with
   | [.obj (.ref r)] => if f = "Endpoint.close" then do
       closeHandle r
       pure .none
-    else raise
-  | _ => raise
+    else bad
+  | _ => bad
 
 def enter (g : Gens) (r : Ref) :=
   run calls g ["self"] [.ret (.name "self")] [enc r]
@@ -22,7 +23,7 @@ def enter (g : Gens) (r : Ref) :=
 def leave (g : Gens) (r : Ref) (args : Val) :=
   run (fun f vs => if f = "Core.close" then
       run calls g ["self"] [.expr (.call "Endpoint.close" [.name "self"])] vs
-    else raise) g ["self","_"] [.expr (.call "Core.close" [.name "self"])] [enc r,args]
+    else bad) g ["self","_"] [.expr (.call "Core.close" [.name "self"])] [enc r,args]
 
 theorem enter_eq (g : Gens) (r : Ref) : enter g r = pure (enc r) := by
   simp [enter,run,exec,execOne,evalE,lookupM,argsEnv]
@@ -43,7 +44,8 @@ def runBlock {α : Type} (g : Gens) (r : Ref) (normal error : Val) (body : Ref �
       | (.raised,e'',w'') => (do let _ ← leave g s error; raise) e'' w''
       | (.died,e'',w'') => (.died,e'',w'')
     | (.died,e',w') => (.died,e',w')
-    | (_,e',w') => (.raised,e',w')
+    | (.raised,e',w') => (.raised,e',w')
+    | (.ok _,e',w') => bad e' w'
 
 theorem block_eq {α : Type} (g : Gens) (r : Ref) (normal error : Val) (body : Ref → M α) :
     runBlock g r normal error body = coreBlock r (body r) := by

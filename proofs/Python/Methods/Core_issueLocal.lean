@@ -4,6 +4,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- `Core.issue_local` as Python runs it agrees with the translation on the worlds where the start
 counter of the handle is within its cap if the handle is Alice's (the condition of `_settled`,

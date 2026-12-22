@@ -26,6 +26,7 @@ no type).
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 open Py Py.Program
+variable [Stop]
 
 /-- The Python value of a position given by a caller: `.obj .other` for a value that is not a
 `StreamPosition` (`Loose.other`; `.obj .other` is the one placeholder for all such values), and
@@ -129,6 +130,7 @@ theorem pyProvisioned_eq (C : Crypto) (n : Nat) (root registry : Val) (hreg : re
   rcases provisionPair client purpose label limit starts sessions e .empty with ⟨r,e',w'⟩
   cases r <;> rfl
 
+omit [Stop] in
 /-- A position with a Python value decodes back to itself. -/
 theorem posVal_dec (p : Loose Position) (x : Val) (h : posVal p = some x) :
     (Dec.dec x : Option (Loose Position)) = some p := by
@@ -145,6 +147,7 @@ theorem posVal_dec (p : Loose Position) (x : Val) (h : posVal p = some x) :
       rw [Int.toNat_of_nonneg hg.1, Int.toNat_of_nonneg hg.2]
     · simp only [hg, ↓reduceIte, reduceCtorEq] at h
 
+omit [Stop] in
 /-- The process after commands `pre` and one more is one step of the process after `pre`. -/
 theorem history_snoc (C : Crypto) (m : Process) (pre : List (Command × Env)) (c : Command)
     (e : Env) : (m.history C (pre ++ [(c,e)])).1 = ((m.history C pre).1.next C c e).1 := by

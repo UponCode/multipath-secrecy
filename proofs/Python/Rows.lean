@@ -64,11 +64,13 @@ theorem dec_owner (n : Nat) : (Dec.dec (enc (OwnerId.of n)) : Option OwnerId) = 
 
 instance : Round OwnerId := ⟨fun a => dec_owner a⟩
 
+variable [Stop] in
 @[simp] theorem decM_owner (n : Nat) :
     OwnerId.n <$> (decM (enc (OwnerId.of n)) : M OwnerId) = pure n := by
   simp only [decM, dec_owner]
   rfl
 
+variable [Stop] in
 /-- `==` on two owners is equality of their numbers: `None == None`, and a text is never `None`. -/
 @[simp] theorem cmp_eq_owner (a b : Nat) :
     cmpSem .eq (enc (OwnerId.of a)) (enc (OwnerId.of b)) = pure (decide (a = b)) := by
@@ -81,6 +83,12 @@ instance : Round OwnerId := ⟨fun a => dec_owner a⟩
     simp only [eqSem]
     congr 1
     by_cases h : a = b <;> simp [h] <;> omega
+
+variable [Stop] in
+@[simp] theorem test_owner (n : Nat) :
+    (enc (OwnerId.of n) : Val).test = pure (enc (OwnerId.of n) : Val).truthy := by
+  rw [enc_owner_def]
+  rcases n with _ | k <;> rfl
 
 /-- `not owner`: Python's truth value of an owner is false exactly for `None`. -/
 @[simp] theorem truthy_owner (n : Nat) : (enc (OwnerId.of n) : Val).truthy = (n != 0) := by
@@ -130,6 +138,7 @@ theorem dec_row (r : SiteRow) : (Dec.dec (enc r) : Option SiteRow) = some (rowCo
   simp only [Round.round, Option.bind_some]
   rfl
 
+variable [Stop] in
 /-- Reading a row back gives its columns. -/
 @[simp] theorem decM_row (r : SiteRow) : (decM (enc r) : M SiteRow) = pure (rowCols r) := by
   simp [decM, dec_row]
@@ -144,6 +153,7 @@ theorem dec_row (r : SiteRow) : (Dec.dec (enc r) : Option SiteRow) = some (rowCo
 @[simp] theorem rowCols_low (r : SiteRow) : (rowCols r).low = r.low := rfl
 @[simp] theorem rowCols_high (r : SiteRow) : (rowCols r).high = r.high := rfl
 
+variable [Stop] in
 /-- `row is None` on an optional row: a row is a tuple, not `None`. -/
 @[simp] theorem cmp_is_none_row (o : Option SiteRow) :
     cmpSem .is_ (enc o) .none = pure o.isNone := by
@@ -174,6 +184,7 @@ theorem transaction_congr {α : Type} (p : Part) {m n : M α} (h : m = n) :
 example : (enc (some (⟨3, 1, 2, 4, 5, 6, 7, false, 8, 9, []⟩ : SiteRow)) : Val) ≠ .none := by
   simp [enc]
 
+variable [Stop] in
 example (r : SiteRow) : (decM (enc r) : M SiteRow) = pure { r with pair := 0, spent := [] } :=
   decM_row r
 

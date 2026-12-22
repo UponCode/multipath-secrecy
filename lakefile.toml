@@ -25,9 +25,9 @@ defaultTargets = [
   "StreamDraw", "StreamSelect", "StreamTicket", "StreamRound", "StreamMix",
   "StreamLifetime", "StreamBridge", "StreamFence", "StreamAccounting", "StreamRules", "StreamMachine", "StreamPublication", "StreamCommit", "RuleSemantics", "StreamReturn",
   "HostRuntime", "HostStore", "HostSource", "HostLogic", "HostProvision", "HostDevice", "HostSpec", "HostRelation", "HostRounds",
-  "HostAnswer", "HostIssue", "HostSite", "HostControl", "HostRelease", "HostFiles", "HostHandoff", "HostTake",
+  "HostAnswer", "HostIssue", "HostSite", "HostControl", "HostRelease", "HostFiles", "HostHandoff", "HostTake", "HostTicket",
   "HostOpen", "HostSuccessor", "HostRotate", "HostSteady", "HostConstruct", "HostHistory", "HostBase", "HostClaims", "HostChance",
-  "HostGame", "JournalGame", "Dispatcher", "Online", "Six", "Launch", "Registry", "Fixture", "Python",
+  "HostGame", "HostWidth", "HostSizes", "JournalGame", "Dispatcher", "Online", "Six", "Launch", "Registry", "Fixture", "Python", "PyBC", "BCRun",
   "Audit"
 ]
 
@@ -515,6 +515,9 @@ name = "HostHandoff"
 name = "HostTake"
 
 [[lean_lib]]
+name = "HostTicket"
+
+[[lean_lib]]
 name = "HostOpen"
 
 [[lean_lib]]
@@ -571,4 +574,18 @@ name = "Python"
 globs = ["Python.*"]
 
 [[lean_lib]]
+name = "PyBC"
+globs = ["PyBC.*"]
+
+[[lean_lib]]
+name = "BCRun"
+globs = ["BCRun.*"]
+
+[[lean_lib]]
 name = "Audit"
+
+[[lean_lib]]
+name = "HostWidth"
+
+[[lean_lib]]
+name = "HostSizes"

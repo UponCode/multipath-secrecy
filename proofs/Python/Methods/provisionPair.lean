@@ -46,6 +46,7 @@ theorem coreBlock2_bind {γ : Type} (A B : Ref) (label : Nat) (G : Nat × Nat �
   refine coreBlock_map_congr B _ _ _ ?_
   simp [map_bind,Functor.map_map]
 
+variable [Stop] in
 set_option maxHeartbeats 4000000 in
 /-- `provision_pair` as Python runs it equals the translation `provisionPair`, for a label range of
 at least one label (`reserve`). The calls of `create` and the constructors of the two

@@ -435,7 +435,8 @@ with transaction(db):
         ("self._seed_keys(issuer=False)",
          "(do let r ← attr self Handle.role; if r = .bob then pure 3 else raise)", "m"),
         ("if self._sends(carrier): raise ValueError(_m)", "", "c"),
-        ('other = "bob" if self.role == "alice" else "alice"', "", "s"),
+        ('other = "bob" if self.role == "alice" else "alice"',
+         "let other ← (do let r ← attr self Handle.role; pure r.other)", "s"),
         ('''
 def refused(reason, final=False):
     self.db.execute("DELETE FROM intent")
@@ -465,7 +466,9 @@ def refused(reason, final=False):
          "or fields[1] != ROLE_CODES[other] or fields[2:10] != self.session "
          "or fields[10:18] != label or fields[18] != count "
          "or any(fields[19 + 4 * count:]) "
-         "or names != sorted(set(names)) or any(self._sends(n) for n in names)", "choice", "m"),
+         "or names != sorted(set(names)) or any(self._sends(n) for n in names)",
+         "(do let old ← attr self Handle.label; let me ← attr self Handle.role; "
+         "ticketTest me other old label count names text)", "m"),
         ('chunks = [self.db.execute("SELECT value FROM chunks WHERE name=?", (name,)).fetchone() '
          "for name in names]", "let chunks ← mapEach (Sql.chunk self) names", "s"),
         ("any(row is None for row in chunks)", "chunks.any Option.isNone", "p"),

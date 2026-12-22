@@ -17,14 +17,14 @@ What is checked is that each stated theorem follows from the definitions. The ch
 four parts, all run by `bash scripts/check.sh`.
 
 1. The Lean 4.36.0 kernel accepts every module, built with `warningAsError = true`.
-2. The audit in `proofs/Audit.lean` collects, for every declaration of the 365 project modules
+2. The audit in `proofs/Audit.lean` collects, for every declaration of the 679 project modules
    (auxiliary declarations included), the axioms it depends on, and fails if any is outside
    `propext`, `Classical.choice`, `Quot.sound`. An unfinished proof appears as `sorryAx` and
    `native_decide` as `Lean.ofReduceBool`, so both are rejected; so is any custom `axiom`. The
-   module list of the audit is the same as in `lakefile.toml`, where the folders `proofs/Fixture/`
-   and `proofs/Python/` are one library each. The audit fails if a module outside the toolchain is
-   loaded and not listed, or listed and not loaded, and the script fails if a file of `proofs/` is
-   not listed.
+   module list of the audit is the same as in `lakefile.toml`, where the folders `proofs/Fixture/`,
+   `proofs/Python/`, `proofs/PyBC/` and `proofs/BCRun/` are one library each. The audit fails if a
+   module outside the toolchain is loaded and not listed, or listed and not loaded, and the script
+   fails if a file of `proofs/` is not listed.
 3. Every public theorem of those modules is exported with all its dependencies by `leanexport`
    and re-checked by the independent kernel `nanoda`, with the same three axioms permitted and
    any other axiom a hard error. The names are passed in chunks; the script compares the number
@@ -34,8 +34,8 @@ four parts, all run by `bash scripts/check.sh`.
    check is incomplete.
 4. Bench steps (section 6), which do not bear on the proofs.
 
-In the last complete run the axiom audit covered 29 474 declarations and nanoda re-checked
-9 312 of 9 312 public theorems. The script also fails if one of the main results of sections
+In the last complete run the axiom audit covered 52 383 declarations and nanoda re-checked
+16 392 of 16 392 public theorems. The script also fails if one of the main results of sections
 3.28 and 3.29 (`fixture_all`, `fixture_bound`, `fixture_four_epochs`, `fixture_link`,
 `fixture_slack_small`, `fixtureN_all`, `fixtureN_bound`, `fixtureN_link`, `epoch_slack_small`),
 or of sections 3.30 and 3.31 is missing from the exported names: the composed theorems of
@@ -45,7 +45,11 @@ or of sections 3.30 and 3.31 is missing from the exported names: the composed th
 `live_eq`, `experiment_eq`, `pointwise`, `bound`), and the call trees of its three commands
 (`Py.Program.controller_offer_composed`, `controller_release_composed`,
 `controller_rotate_composed`, `prog_handOver`, `prog_takeOver`, `prog_provision`,
-`prog_newStore`, `prog_matches`, `prog_openWithReceipt`).
+`prog_newStore`, `prog_matches`, `prog_openWithReceipt`),
+or of section 3.32 is missing (`BCRun.Final`: `all_histories`, `history_sim`, `history_ends`,
+`online_history`, `agree`, `finishes`, `agree_ends`, `finishes_ends`, `never_wrong`, `step_exact`,
+`exact_after`, `history_exact`, `online_exact`, `step_counted`, `history_counted`, `online_counted`,
+`LostAnswer.whole_bytecode`, `client_fits`, `client_boot`, `network_eq`, `pointwise`, `score_eq`, `bound`).
 
 The trusted base is therefore: the Lean kernel or, independently, the nanoda kernel; the three
 axioms above; the Lean elaborator only insofar as it produced the terms that the kernels check;
@@ -1661,6 +1665,8 @@ files at the end represent the state that history reaches.
   `os.replace` did not replace); the byte functions, which appear as an
   arbitrary structure `Crypto` of which only determinism is used; identifier
   strings as triples; identifier tokens as naturals.
+  Section 3.32 replaces the interpreter, the parser and the translator in this list by a machine for
+  the captured bytecode and its primitives.
 * **What is proved.** `every_history` is the statement above, for any sample
   bytes, token order, faults, caller behaviour and restarts. The per-command
   statements behind it are `start_command`, `receive_command`,
@@ -1700,6 +1706,32 @@ files at the end represent the state that history reaches.
   that says anything about a sending step. Section 3.28 takes another route for
   one fixed client: it compares the runs of the translated controller with the
   game `byteMachine` directly, without `Mirror`.
+
+**The test of the ticket text.** After `take_over` has found the frame equal to the only ticket that
+the session can get, it decrypts the block and tests its text: the prefix, the version, the purpose,
+the codes of the profile and of the issuer, both labels, the number of names, zeros after them, their
+order and the direction. The translation evaluates this test operand by operand (`ticketTest` in
+`proofs/HostStore.lean`), with the leaves listed under "Trusted leaves", in the order of the source and with an exception where Python indexes
+outside the text. For the byte functions of profile 6 (`proofs/HostTicket.lean`):
+
+* `ticket_accepted`: a frame of 1044 bytes, the only length that `parse_frame` accepts there, that
+  equals the expected ticket has the names 8, 9 and 10 and passes the test. The theorem has no condition on the
+  carrying chunk. In the model a chunk shorter than 1024 bytes gives a shorter frame, which cannot
+  equal one of 1044 bytes, and any longer chunk gives a frame of 1044 bytes, since the tag always has
+  16. CPython's `_ticket` raises `ValueError` for every chunk other than one of 1040 bytes
+  (`xor_bytes`, and the width test of the tag), and the transaction is rolled back. A store written
+  by this code holds only chunks of 1040 bytes, but this theorem does not assume it: for another chunk
+  the model refuses, committing the deletion of chunk 11, or accepts, where CPython raises. That no
+  reached store holds another chunk is `history_sized` (`proofs/HostSizes.lean`).
+* `takeover_refused`: when the files of the receiver hold a store and its handle agrees with it and is
+  Bob's, the checking transaction of `take_over` answers "refused" only if the carrier is not 11, or
+  the carrying chunk is not there, or the frame is not the expected ticket, or one of the chunks 8, 9
+  and 10 is not there. The test of the text is never the reason. The theorem says nothing about runs
+  that end with an exception or a lost process.
+
+These statements are about the translation and the Lean byte functions. That the leaves of the test
+render the Python operands is read, not proved; a comparison of `ticketTest` with the condition cut
+out of the source and run by CPython is part of step 4 (`scripts/check_ticket.py`).
 
 ### 3.28 Four epochs of the fixed client
 
@@ -1920,10 +1952,10 @@ the proofs are in `proofs/Python/`.
     operand; conditional expressions, chained comparisons, `is None` and `is not None`, and
     `==`: `True == 1`,
     sequences of one kind compared element by element, a list never equal to a tuple, handles
-    and stream positions compared by identity and by fields. Other objects are never equal,
-    not even to themselves, which is narrower than CPython;
+    and stream positions compared by identity and by fields. `==` and the truth value of another
+    object are outside the model (section 3.31, "Types on the paths");
   - `+` on integers, byte strings and tuples, `-` and `*` on integers, `<`, `<=`, `>` and `>=` on
-    integers, slices of byte strings, tuples and lists with negative and clamped bounds, `x[i]` on a
+    integers, where a Boolean is 0 or 1, slices of byte strings, tuples and lists with negative and clamped bounds, `x[i]` on a
     tuple or a list for a constant `i ≥ 0` (`itemAt`), and comprehensions and
     generator expressions, evaluated eagerly into a list. Generator expressions represented by
     `.comp` in this dump are consumed by `tuple`. Other generator uses, including those in `any`
@@ -2014,11 +2046,12 @@ the proofs are in `proofs/Python/`.
     after `reserve`), any other number is a text. This holds for the `owner` parameter of
     `witness`, the owner column of a row and `self._owner`.
 
-  A leaf decodes its arguments to Lean values and raises when one does not decode, for example
-  a negative number where a natural number is expected. `Python.Sem` raises as well on an
-  operation outside the subset (`True < 2`, `+` on lists, `is` against a value other than
-  `None`). CPython need not raise in either case. The theorems say nothing about CPython in a run
-  where a decoding fails or an operation leaves the subset.
+  A leaf decodes its arguments to Lean values. A value that does not decode, for example a
+  negative number where a natural number is expected, and an operation outside the subset (`+` on
+  lists, `is` against a value other than `None`, the truth value of an object the model does not
+  know) end the run with an unsupported outcome of their own (`bad`), which is not an exception of
+  the model. Section 3.31 ("Types on the paths") states that the runs of the controller do not end
+  there.
 * **Agreement.** `EqOn P p q` says that `p` and `q` give the same outcome, environment and world
   from every environment and every world that satisfies `P`.
 
@@ -2219,6 +2252,24 @@ are relative to `Retry.Renewal.Onward.Lifetime.Transition.Stream.Host`; the proo
     counter within the handle's cap.
   - `history_answers_bounded` gives `answers ≤ max_answers`, the condition under which the leaf
     `max_answers-answers` subtracts as SQLite does.
+* `history_sized` (`proofs/HostWidth.lean`, `proofs/HostSizes.lean`): the widths of the key material in
+  the same worlds (`Sized`). In every store in place and in every successor under a staging name the
+  round key has 1104 bytes, the data key 1040, every chunk 1040, every mask 16; a recovery row of
+  Alice is two frames of 1108 bytes and one of Bob is an answer of 20 bytes, all beginning with the
+  name of the row; an opened handle has keys of the same widths, and its pending sends are 1040, 16,
+  16 and 16 bytes. If the byte functions have the widths of `Shapes`, which `profile6` has, the key of
+  an opening row has 736 bytes and its masks 64, and a recorded document has 1044 bytes for the
+  issuer and 64 for the taker.
+  - The proof does not go through the specification: every function of the translation leaves such a
+    world in every outcome when it starts in one (`Sizes.*`), so the widths hold inside a command too.
+  - There is no condition on the environment. A sample of the model can have any length; the code
+    refuses a wrong one. `pair_sample` and `start_sample`: `provision_pair` returns, and
+    `Endpoint.start` returns frames, only when the first sample has the 2272 or 2192 bytes asked for.
+  - `takeChunk_run`, `whole_run`, `named_chunks`, `two_routes` (`Python.Sizes`): the blocks that
+    `take_over`, `hand_over` and `_local_batch` read have 1040 bytes, the three named blocks and the
+    two routes are there after the tests of the code, and no default of `getD` is read.
+  - `source_history_sized`, `online_sized`: the same at the end of every history of the source
+    program (`Python.SourceRun`).
 * Python's `status()` from every world (`Core_status_int`): in the model it returns the status
   with `remaining_starts` the integer `rotation_starts - starts`, which can be negative, and with
   the remaining answers given by the leaf in natural numbers (CPython's integers agree with it
@@ -2310,9 +2361,9 @@ are relative to `Retry.Renewal.Onward.Lifetime.Transition.Stream.Host`; the proo
   - every other command is `Process.pyNext` of the previous section.
 
   The step returns the Python value of what is shown (`showVal`): `Shown.py`, except that a batch
-  is its encoding `enc b`. `raised` is also the outcome in the model of a value that does not
-  decode, an operation outside the subset, an unbound local, an unknown name and a call deeper than
-  the bound. `readValue`, which `history` uses, gives `none` both for a command that shows nothing
+  is its encoding `enc b`. A value that does not decode, an operation outside the subset, an unbound local, an unknown
+  name and a call deeper than the bound are not `raised`: they are the unsupported outcome ("Types
+  on the paths", below), which in the history functions would look like a lost process. `readValue`, which `history` uses, gives `none` both for a command that shows nothing
   and for a value that does not read back; by `next_eq` the second does not happen in these
   processes.
 * **`next_eq`.** In the process after any list `pre` of commands of the translated controller
@@ -2385,6 +2436,45 @@ after argument normalization. It does not implement arbitrary Python argument bi
   and exercises decorator order, context exit and an absent witness path in Python.
   These tests do not prove that CPython implements `Python.Sem`.
 
+**Types on the paths** (`Python.Supported`). The semantics, the programs and every theorem about
+them take a parameter `[Stop]`, of which nothing is assumed: the environment in which a run ends
+(`bad`) when it meets something that the model does not have. That is an operation on values
+outside the subset, a value that a leaf does not decode, an unbound local, another number of
+arguments, an unknown function name, a call deeper than the bound, the truth value or `==` of an
+object the model does not know, or a part that the dump calls never run. `raise` is kept for the
+places where CPython raises.
+
+* `Supported m e w`: from `(e,w)` the run has one result for all values of the parameter.
+  `Stopped m e w`: it ends with `bad`. `not_stopped`: the first excludes the second, and
+  `bad_not_supported` shows that the first is not always true.
+* `history_supported`: after provisioning and any list of commands with any environments, all run as
+  Python, the run of the entry of any next command, with any arguments of the command (a value of another
+  type, `None` included, is the placeholder `.obj .other`) and any environment, is supported and not
+  stopped, for a registry other than `None` and `1 ≤ label + sessions`.
+  `online_supported` says it for every call of an online run, and `command_supported`,
+  `construct_supported` and `provision_supported` for single calls from every world in which the
+  numbers of the stores are within their caps (only `start` uses it; every reached world satisfies it).
+* The theorems of the joined history, of `SourceRun` and of the bound hold for every value of the
+  parameter. For whole histories that alone does not exclude an unsupported place, because the
+  history functions drop the environment; the statements above are about the single runs for that
+  reason.
+* Where a `None` does occur, the model has its CPython meaning: `None["state"]` in `rotate`,
+  `record["new_store"]` in `_finish` and `fetched.identifiers` in `_agree` raise (`someM`). In
+  `Controller.__init__` Python would store a `None` from `witness` without an exception; that it does
+  not occur there is proved (`witness_isSome`).
+* Booleans are the numbers 0 and 1 in `+`, `-`, `*`, in comparisons and in slice bounds, as in
+  CPython. No theorem depends on it.
+
+Not covered. "Not stopped" is about the end of a run. Nothing goes on after `bad` in a sequence, in
+the two forms of `try` and in the wrappers of a `with` block (`bind_died` and the lemmas after it);
+that no single leaf swallows it is read from the dump, not proved. That the hand-written meaning of a
+leaf is right on the values it decodes is not proved either, and `is None` of an unknown object other than a caller's argument is taken as false. A few leaves
+fix an answer where CPython would raise: `routes[i][j]` in the receiver and `row[0][:block]` in
+`take_over` read a default for a missing element (`getD`); after the earlier tests of the same body no
+default is read (`two_routes`, `named_chunks` in `Python.Sizes`). A session label of eight bytes is a number in the model; a comparison
+of a number with bytes, also in the same place of two tuples or two lists at any depth, is outside the
+model (`Val.numBytes`), so none occurs.
+
 **Trusted leaves.** Every part of the eleven commands and of `provision_pair` in `prog` whose
 meaning is not the Python text run by `Python.Sem`. Each item ends in a label: the Lean theorem
 that is its bridge, or "open: read, not proved". A comparison of a text or of a hash in step 4
@@ -2430,12 +2520,12 @@ detects a change of the Python source; it is not a proof of what the source mean
      closing the database as `closeHandle`, which never fails: open: read, not proved.
    - Refusals that the environment may choose (`mayRefuse`, entries of kind `c`), and random
      values (`token`, `coin`). Open: read, not proved.
-   - One condition whose answer is a choice of the environment (`choice`): in `take_over`, the test
-     that the decrypted block is a ticket of this session and version (prefix, version, purpose,
-     profile and role codes, both labels, count, trailing zeros, order of the names, direction).
-     Both answers are possible in the model: on one it refuses the ticket and commits the deletion of
-     the intent, on the other it goes on. So the theorems do not say when Python takes which; the
-     ticket is still compared with the expected one, and the names with `[8, 9, 10]`.
+   - The operands of the test in `take_over` that the decrypted block is a ticket of this session
+     and version. The test itself runs as Python, operand by operand, and `Endpoint_takeOver_sem`
+     proves it equal to `ticketTest` (section 3.27). Each operand but the first (a slice and a comparison of the semantics) reads a leaf: a byte (`byteAt`,
+     which raises outside the text), the codes 6 and 1 or 2 of `ROLLOVER_CODES` and `ROLE_CODES`, the
+     eight bytes of a label (`long`), "no byte other than zero", "strictly ascending" for
+     `names != sorted(set(names))`, and "Alice sends under every name" for `_sends`.
      Open: read, not proved.
    - The facts of the profile (`host_table.FIXED`), constants such as `true` for "the store is a
      stream store", and the type tests of a value whose type is fixed here (`type(batch.request)
@@ -2583,6 +2673,172 @@ controller can reach it, whether its caller can see it, and what closes it.
 * That CPython runs the parsed bodies as `Python.Sem` does, and the meaning of the leaves
   (section 3.30 and "Trusted leaves" above).
 
+### 3.32 The captured bytecode over whole histories
+
+Sections 3.30 and 3.31 run the parsed Python text in a Lean semantics, with leaves written by hand.
+This section runs the code objects of CPython 3.13.14 instead. The names are in `BCRun` and
+`BCRun.Final`; the machine is in `proofs/PyBC/`, everything else in `proofs/BCRun/`.
+
+**What runs.**
+
+* `scripts/bytecode_dump.py` imports the four modules in CPython 3.13.14 and writes the code objects
+  of the 81 functions, with the 28 code objects nested in them, and that of `guarded`, the function
+  which the decorator `_guard` puts around five of them, as Lean data (`proofs/PyBC/Gen/`). It also
+  writes the values of the constants that they read; `BCRun.Constants` proves that the tables of the
+  machine hold these values and no others. Step 15 of `scripts/check.sh` writes all this again and
+  fails if anything differs. With another version of the interpreter the script refuses, and the
+  check ends with code 2, incomplete.
+* `PyBC.Machine` executes the instructions: the value stack, the exception table, local variables,
+  closure cells, calls, generators. `BCRun.call C d` is the program made of all captured functions,
+  with calls nested at most `d` deep. `BCRun.callF` is the same with a limit of instructions for
+  each frame; it is computable, and it is the machine that is compared with CPython.
+* What the instructions call outside the 81 functions is a primitive (`PyBC.Ops`, instance
+  `BCRun.prims`): attributes, operators, containers, the statements of SQLite, files, hashes, and
+  the functions of the project that are not translated: 36 functions of the package, among them some
+  reads of tables, the writing and moving of files, the receipt functions and `stream_rules.py`, are
+  Lean text here and not bytecode. `docs/BYTECODE_ACCOUNT.md` lists every primitive with its
+  definition, with what is trusted about it, and with the number of times that the comparison below
+  has used it.
+* `boot`, `step`, `history` and `online` (`BCRun.Run`, `BCRun.History`) make one Python call from a
+  command, run it, and read the result. The command `close` is the exception: it ends the process
+  and runs no code. They call no function of the controller's translation and mention no parsed text
+  and no expected result (`BCRun.Pure` checks this). They share with the runtime of the translation
+  the type of the disk (`World`), the way a failure decision is taken (`Env.fault`), what a rollback
+  restores (`Part.restore`), the empty store and some functions on bytes and tables. On these the
+  two sides agree by definition, and an error there would not show in any theorem.
+* A failure of a disk operation is a decision of the surroundings: the operation raises before or
+  after its effect, or the process is lost before or after it. A lost process leaves the files.
+* A run that meets an operation without a definition is `wrong` from there on, for all later
+  commands. Running out of instructions or of depth is `wrong` as well. A few primitives differ from
+  Python or SQLite in cases that the account names. One of them is reached: if provisioning stops
+  inside the transaction of the policy, the policy file is there without its table; Python then
+  opens it and fails at the first statement, and the machine already refuses to open it. So a
+  failure that the surroundings put at one of the operations between shows in Python and not here.
+  For every such run there is a run of the machine with the same ends and files, the one where the
+  failure comes at the first operation, and the theorems speak about all surroundings.
+
+**What is compared.** The result of a command is a value of `Shown`, or nothing: a command that
+raises, a command of a lost or closed process, and the return of `revoke` or of the constructor all
+show nothing. `End` keeps these apart: a command returned a value, raised, lost its process, or was
+not a call at all. The theorems below speak about both. The class and the text of an exception are
+not compared: the translation has only one.
+
+**With failures.** For every byte primitive `C`, every initial numbers, every list of commands and
+all surroundings, starting with a root directory that does not exist and a registry that holds no
+pair:
+
+| Theorem | Statement |
+|---|---|
+| `history_sim` | The bytecode shows what the translation (`HostSource`) shows for the same commands, random bytes and tokens, and the last processes are related by `Same`: the same files, and a live controller for a live controller. The decisions about failures in the run of the translation are its own. |
+| `history_ends` | In the same comparison every command, and provisioning, ends in the same way (`End`). |
+| `all_histories` | The process is not `wrong`. What was shown is a history of the specification from an initial state, and the files represent the state that it reaches. It has no hypothesis. The specification does not name the command, the serial or the client: a result is tied to its command by `history_sim`, not by this theorem. |
+| `never_wrong` | No process on the way is `wrong`, after any number of the commands. |
+| `online_history` | The same for a peer that chooses each command from what it has seen, on the bytes of profile 6. In every store of Bob the round key has 1104 bytes and each mask 16 (`SafeSize`), and no key identifier is shown twice. |
+| `finishes`, `agree` | With enough instructions the computable machine ends every history with this outcome; whenever it ends without `wrong`, its outcome is this one. |
+
+These theorems are about safety. A controller that refuses every command would satisfy them, because
+the translation may refuse at every operation that can fail. The next group excludes that.
+
+**Without failures.** Here the translation runs in the same surroundings as the bytecode, so the two
+runs are compared with nothing left open; the last row of the table names its one exception.
+
+| Theorem | Statement |
+|---|---|
+| `step_exact` | One command, from any process that a reachable process of the translation represents: the same result, the same end, and related processes. |
+| `exact_after` | The same after any history with any failures and lost processes before it. |
+| `history_exact` | A whole history without failures from provisioning: the same results, related processes. |
+| `online_exact` | The same for a peer that chooses its commands, on the bytes of profile 6. |
+| `step_counted`, `history_counted`, `online_counted` | `step_exact`, `history_exact` and `online_exact` without the condition `Settles` below. Here the surroundings of the translation differ in one decision: at each `settle` for a block that Bob has accepted or fenced already, it is told that Bob's change count has moved. Nothing else differs. `online_counted` asks of the peer that it gives every command without failures whatever it has seen, `online_exact` only for the commands of the run. |
+
+Their conditions are on the numbers of the provisioning (`BootFits`), on the process of the
+translation before the command (`Fits`, `Free`, `Settles`; all four are decidable), and on the byte
+primitives (`Shapes`):
+
+* `BootFits`: numbers that Python accepts at provisioning: names that are not empty, at least five
+  starts, a check limit of at least five, at least one session, and labels that fit into eight
+  bytes. `Fits`: the numbers in the stores are those that SQLite and the eight-byte labels can hold,
+  with room for the changes of one command.
+* `Free`: the place of the next store is free, or holds what an unfinished rotation to this place
+  has left. At any other file Python refuses, and the translation may refuse. The theorems about one
+  command or after any history ask for it (`step_exact`, `exact_after`, `step_counted`). A history
+  without failures leaves no such file (`Tidy.reached`), so the others do not.
+* `Settles`, for the first four theorems: the command is not a `settle` for a block that Bob has
+  accepted or fenced already. He has accepted it in the ordinary case of a lost answer, and he has
+  fenced it if an earlier `settle` lost its process before Alice's part. There Python writes the
+  value that is there already, SQLite counts the row as changed, and Bob's change count is larger by
+  one than in the translation in the same surroundings, which compares contents and leaves the count
+  open. The three theorems named `.._counted` cover it: they say which decision of the translation
+  stands for the count (`counted`). `BCRun.Final.LostAnswer` computes a history of 19 commands with
+  such a `settle` on both sides, with toy byte primitives.
+* `Shapes C`: the byte primitives give strings of the widths that Python checks. `profile6_shapes`
+  proves it for profile 6.
+
+**The fixed client and the bound.** For the fixed client of section 3.29, `client_boot` proves
+`BootFits` and `client_fits` proves `Fits` wherever no store waits under a staging name, which is
+what the proof needs, for every admissible number `n` of epochs, every seed of 2272 bytes and every
+tape. This client never calls `settle`, so `Settles` holds (`client_settles`).
+
+* `pointwise`: on every key and every tape the network log of the bytecode is the log of the real
+  side of the game `byteMachine`.
+* `score_eq`: the number of runs that a test accepts is the same for the bytecode and for
+  `SourceRun.score`. It assumes `Adm n`, which `SourceRun.score_eq` does not: with 2^63 sessions
+  Python refuses to provision, and the translation without failures does not.
+* `bound`: the inequality of `SourceRun.bound`, with the same terms, for the score of the bytecode.
+  As there, the client, its schedule, the observed route, the tokens and the absence of failures are
+  fixed, and the two sides are experiments, not devices.
+
+**What the theorems rest on.**
+
+1. **The machine.** That `PyBC.Machine` executes an instruction as CPython 3.13.14 does, that the
+   arguments of a call are bound as CPython binds them (`bindArgs`, and `bindStar` for `guarded`),
+   and that the dump shows the code objects, the decorators and the constants that the interpreter
+   runs with.
+2. **The primitives.** That each does what its Lean definition says. SQLite, the file system, the
+   hash functions and the 36 functions of the package that are primitives are here.
+3. **The disk.** That the type `World` is enough: it holds the rows and files that the controller
+   reads. It does not hold, for example, some columns that no captured function reads, options that
+   never change, the difference between a missing and an empty table, or a store or policy file
+   before its first commit; section 12 of the account has the full list with a reason for each.
+   `ROLLBACK` and the closing of a connection cannot fail here.
+4. **The dispatcher.** That a command is the Python call that `BCRun.Run` makes, and that a value is
+   read back as it says there.
+5. **One root directory and one registry.** `rootV` and `registryV` stand for their path objects.
+   The root directory does not exist and the registry holds no pair when provisioning starts.
+
+`Python.Sem`, the parsed text and the leaves of sections 3.30 and 3.31 do not occur in the
+statements of this section. The proofs use the parsed text only as an intermediate step that the
+kernel checks (`SameRuns`).
+
+`pilot/check_bytecode.py` tests items 1 to 4. It runs random commands on the Python controller in
+CPython and on the same code objects in Lean, and compares how every command ended, its result and
+the contents that `World` holds. With `--faults` disk operations fail and processes are lost, and
+the number of operations of every command is compared too. For this the harness stands between the
+program and the disk: `write_durably` and `move_once` are replaced by versions with two points of
+failure each, so the two real ones are compared without failures only; `_tables` is replaced in most
+scripts by one that makes the table `intent` first; and ten other functions that are primitives here
+are wrapped so that each fails as one operation. `--sweep` lets every operation of provisioning and
+of every command fail once in every way that it can fail; it takes long and is not part of
+`scripts/check.sh`. `--changed` runs altered code objects and requires that the comparison notices
+them. These are tests, not proofs.
+
+**Not covered.**
+
+* Two processes on the same files at the same time, threads, signals, and a process that is lost
+  while SQLite or the file system is inside one operation in another way than the four decisions
+  above.
+* A controller object that is used after its `close()`. In Python its `revoke()` still marks the
+  registry; here `close` ends the process.
+* A registry with other pairs. Python refuses to provision labels that overlap with theirs.
+* `registry=None`, and paths to another place.
+* Arguments of other types than the translation knows, except as one opaque object. In particular a
+  list of frames, which `receive` accepts in Python, has no representation: only a tuple has.
+* Memory and time: `MemoryError`, `RecursionError`, durations and side channels.
+* The modes of the package other than the managed streaming profile 6, `Controller.status`, the
+  command line tools, and the JavaScript peer.
+* Recovery by an operator after a crash between the commit of a store and the write of its anchor
+  (`pilot/CONTROLLER.md`, "Offline recovery"). The histories here contain the crash, not the
+  recovery.
+
 ## 4. Assumptions that are not theorems
 
 ### 4.1 Conditions on the site
@@ -2634,7 +2890,8 @@ hypothesis of a theorem.
 
 * Until section 3.27 no theorem was a statement about the Python or JavaScript programs.
   Section 3.27 states one about the controller of the registered managed profile 6, through a
-  translation of its source whose trust base is named there. It is a safety statement about
+  translation of its source whose trust base is named there, and section 3.32 states the same for its
+  captured bytecode, on a machine and with primitives defined in Lean. It is a safety statement about
   admissible finite executions, not a probability, and it covers neither the JavaScript peer nor
   the other modes nor the interfaces that section excludes. The Lean reference
   receiver (section 3.6) is a program about which theorems are stated; its relation to the
@@ -2730,7 +2987,8 @@ hypothesis of a theorem.
   check, and they are tests. For the fixed client of sections 3.28 and 3.29 there is
   also a proof: `fixture_link` and `fixtureN_link` show that its run finishes, and `fixture_all`
   and `fixtureN_all` that its network log at each epoch boundary equals the log the game
-  predicts.
+  predicts. For the captured bytecode, `history_exact` and `history_counted` (section 3.32) say that without
+  failures and under conditions on sizes it does what the translation does, for every list of commands.
 
 ## 6. Relation of the bench to the model
 

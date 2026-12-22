@@ -7,6 +7,7 @@ on the tests that both sides make. -/
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- `Controller._stage` as Python runs it equals the translation. The call `self._history()` runs
 as Python (`hc_history`); `self._stamp not in ...` is the leaf over the two values. -/

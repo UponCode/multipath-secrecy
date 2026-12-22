@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- **`Endpoint._new_store` as Python runs it** gives the translation, from every environment and
 world, for an anchor path that is not `None` and an `opening` that is `None` or the tuple

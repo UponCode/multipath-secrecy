@@ -7,6 +7,7 @@ on the tests that both sides make. -/
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 theorem wireId_sem (C : Crypto) (meth : Methods) (gens : Gens) (name : Nat) :
     run meth gens ["name"] (wireIdAst C) [enc name] = enc <$> wireId name := by

@@ -12,6 +12,9 @@
 #      the Python receiver on the same envelopes;
 #      the JavaScript implementation, if node is present, on the full sets of the cases
 #      without a limit. A test, not a proof about the Python or JavaScript programs.
+#   7. The generated trees and code objects against the running CPython 3.13.14, and random scripts of
+#      commands, with failures and lost processes, on that interpreter and on the Lean machine that
+#      runs the same code objects. A test of the trusted primitives, not a proof about them.
 #
 # The result counts only with exit code 0.
 set -euo pipefail
@@ -80,9 +83,29 @@ for T in Joined.next_eq Joined.history_eq Joined.all_histories Joined.live_eq Jo
     Program.prog_openWithReceipt Program.prog_handOver Program.prog_takeOver Program.prog_provision \
     Program.prog_newStore Program.prog_matches SourceBindings.dispatch_eq SourceBindings.program_eq \
     SourceContext.block_eq SourceRun.all_histories SourceRun.experiment_eq SourceRun.pointwise \
-    SourceRun.score_eq SourceRun.bound; do
+    SourceRun.score_eq SourceRun.bound Supported.not_stopped Supported.bad_not_supported \
+    Supported.command_supported Supported.provision_supported Supported.history_supported \
+    Supported.online_supported; do
   case " $NAMES " in
     *".Host.Py.$T "*) ;;
+    *) echo "Missing from the export: $T"; exit 1 ;;
+    esac
+done
+# The same histories from the captured bytecode of CPython (`BCRun`): no theorem below has a
+# correctness of the executor or of a function among its hypotheses.
+for T in all_histories history_sim history_ends online_history agree finishes \
+    agree_ends finishes_ends never_wrong \
+    step_exact exact_after history_exact online_exact \
+    step_counted history_counted online_counted LostAnswer.whole_bytecode \
+    client_fits client_boot network_eq pointwise score_eq bound; do
+  case " $NAMES " in
+    *" BCRun.Final.$T "*) ;;
+    *) echo "Missing from the export: BCRun.Final.$T"; exit 1 ;;
+  esac
+done
+for T in ticket_accepted takeover_refused; do
+  case " $NAMES " in
+    *".Stream.Host.$T "*) ;;
     *) echo "Missing from the export: $T"; exit 1 ;;
   esac
 done
@@ -98,11 +121,18 @@ cat > .lake/audit/nanoda.json <<'EOF'
   "print_success_message": true
 }
 EOF
-# The name list is longer than the Windows command line limit (about 32 thousand characters),
-# so the names are passed in chunks. Each chunk is exported together with all its dependencies
-# and checked by a separate nanoda run; together the chunks cover all public theorems.
-# An error in any chunk stops the script. At the end the number of checked names is compared.
-LIMIT=20000
+# A command line of Windows holds 32767 characters, and the name list is longer, so the names are
+# passed in chunks. Each chunk is exported together with all its dependencies and checked by a
+# separate nanoda run; together the chunks cover all public theorems. An error in any chunk stops
+# the script. At the end the number of checked names is compared. The module list is on the same
+# command line, and `lake env` puts every argument in quotes: an argument costs its length and 3.
+# shellcheck disable=SC2086
+set -- $MODS
+ROOM=$((32000 - ${#BIN} - 200 - ${#MODS} - 2 * $#))
+if [ "$ROOM" -lt 2000 ]; then
+  echo "The module list leaves no room for names on the command line."
+  exit 1
+fi
 # shellcheck disable=SC2086
 set -- $NAMES
 PART=0
@@ -110,10 +140,12 @@ DONE=0
 while [ "$#" -gt 0 ]; do
   PART=$((PART + 1))
   CHUNK="$1"
+  COST=$((${#1} + 3))
   N=1
   shift
-  while [ "$#" -gt 0 ] && [ $((${#CHUNK} + ${#1} + 1)) -le "$LIMIT" ]; do
+  while [ "$#" -gt 0 ] && [ $((COST + ${#1} + 3)) -le "$ROOM" ]; do
     CHUNK="$CHUNK $1"
+    COST=$((COST + ${#1} + 3))
     N=$((N + 1))
     shift
   done
@@ -137,6 +169,7 @@ if ! "$PY" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1;
 fi
 "$PY" -B scripts/check_rules.py
 "$PY" -B scripts/check_bindings.py
+"$PY" -B scripts/check_ticket.py
 lake env lean --run pilot/Vectors.lean | "$PY" -B pilot/test_pilot.py --from-lean
 
 echo "== 5. Two processes, three routes: delivery, delays, restarts, corruption"
@@ -164,4 +197,29 @@ echo "== 13. Site publication and managed histories"
 "$PY" -B pilot/check_publication.py
 echo "== 14. The translated controller beside the Python controller"
 "$PY" -B pilot/check_host.py --count 6 --length 80
+echo "== 15. The captured bytecode: regeneration, and the runs beside CPython"
+# The code objects belong to one interpreter. Another version is not a failure of the proofs, but
+# without this one the check is incomplete.
+PY13=
+for P in python3 python3.13 python; do
+  if "$P" -c 'import sys; sys.exit(sys.version_info[:3] != (3, 13, 14) or sys.implementation.name != "cpython")' \
+      >/dev/null 2>&1; then
+    PY13=$P
+    break
+  fi
+done
+# The launcher of Windows: `python` there may be another version.
+if [ -z "$PY13" ] && command -v py >/dev/null 2>&1; then
+  PY13=$(py -3.13 -c 'import sys; print(sys.executable if sys.version_info[:3] == (3, 13, 14) else "")' 2>/dev/null \
+    | tr -d '\r') || PY13=
+fi
+if [ -z "$PY13" ]; then
+  echo "CPython 3.13.14 not found: step 15 SKIPPED, the check is incomplete."
+  exit 2
+fi
+"$PY13" -B scripts/bytecode_dump.py
+# The account runs both sets of runs beside CPython (without and with faults) and fails with them.
+"$PY13" -B scripts/bytecode_account.py
+"$PY13" -B pilot/check_bytecode.py --changed
+"$PY13" -B scripts/check_mutations.py
 echo "== Check passed"

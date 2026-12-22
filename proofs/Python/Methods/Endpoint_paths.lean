@@ -7,6 +7,7 @@ on the tests that both sides make. -/
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- Python returns the pair of the two paths; the translation returns the handle of the store. -/
 theorem Endpoint_paths_sem (C : Crypto) (meth : Methods) (gens : Gens) (new_anchor : Val) (self : Ref) (new_store : Ref) (hg : ∀ r act, gens "oem_pilot.Endpoint._step" [.obj (.ref r)] act = Endpoint.step r act) :

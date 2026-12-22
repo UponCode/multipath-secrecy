@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 theorem Endpoint_confirm_sem (C : Crypto) (meth : Methods) (gens : Gens) (self : Ref) (frame : Bytes)
     (hc_Endpoint_live : ∀ (x0 : Ref), meth "Endpoint.live" [enc x0] = enc <$> Endpoint.live x0)

@@ -7,6 +7,7 @@ on the tests that both sides make. -/
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 theorem Endpoint_sessionLimits_sem (C : Crypto) (meth : Methods) (gens : Gens) (self : Ref) (hg : ∀ r act, gens "oem_pilot.Endpoint._step" [.obj (.ref r)] act = Endpoint.step r act) :
     run meth gens ["self"] (Endpoint_sessionLimitsAst C) [enc self] = enc <$> Endpoint.sessionLimits self := by

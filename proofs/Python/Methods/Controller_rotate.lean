@@ -23,10 +23,7 @@ theorem truthy_val_none : Val.none.truthy = false := rfl
 /-- A caller's argument of the expected type is written as that type. -/
 theorem enc_loose_val {α : Type} [Enc α] (a : α) : (enc (Loose.val a) : Val) = enc a := rfl
 
-/-- `None` does not read as a handoff result: its subscript raises. -/
-theorem decM_none_answer : (decM .none : M Answer) = raise := rfl
-
-attribute [local simp] truthy_enc_handover truthy_val_none enc_loose_val decM_none_answer
+attribute [local simp] truthy_enc_handover truthy_val_none enc_loose_val
 
 /-- The continuation after a `with Core(...)` block that reads one local of its outcome: the block
 may be cut to that local. -/
@@ -37,6 +34,7 @@ theorem coreBlock_keep {β : Type} (r : Ref) (N : List String) (X : M Out) (K : 
   rw [← map_cleanup]
   simp only [bind_assoc, bind_map_left, pure_bind, h]
 
+variable [Stop] in
 /-- A `with Core(...)` block whose outcome, cut to the local `x`, is the outcome in which `x` is `d`,
 followed by `return x`: the value `d` after the translation's block. -/
 theorem coreBlock_value {β : Type} (r : Ref) (X : M Out) (Y : M β) (x : String) (d : Val)
@@ -44,7 +42,7 @@ theorem coreBlock_value {β : Type} (r : Ref) (X : M Out) (Y : M β) (x : String
     (coreBlock r X >>= fun o => Out.value <$> o.andThen fun loc' _ =>
         Out.ret <$> match loc' x with
           | some v => pure v
-          | none => raise) =
+          | none => bad) =
       (fun _ => d) <$> coreBlock r Y := by
   rw [coreBlock_keep r [x] X _ (fun o => by
     cases o with
@@ -57,6 +55,7 @@ theorem coreBlock_map_eq {α β γ : Type} (r : Ref) (X : M α) (Y : M β) (f : 
     (h : f <$> X = g <$> Y) : f <$> coreBlock r X = g <$> coreBlock r Y := by
   rw [← coreBlock_map_congr r _ X f rfl, ← coreBlock_map_congr r _ Y g rfl, h]
 
+variable [Stop] in
 /-- The policy transaction of `rotate` and the `_commit` after it, on both sides. Python's
 transaction leaves its outcome with the locals `L updated marks pending`; the call of `_commit`
 reads `self`, `depth`, `req`, `marks` and `pending` from it. The translation returns the marks
@@ -110,6 +109,7 @@ theorem rotate_commit (meth : Methods) (self : Val) (req : Loose Request) (d : N
   · intro q
     simp [lookupM, hc_commit, Out.keep, Locals.keep]
 
+variable [Stop] in
 set_option maxHeartbeats 4000000 in
 /-- **`Controller.rotate` as Python runs it** (`Controller_rotateAst`) gives the encoded result of
 the translation's `Controller.rotate`, for any controller object `self`, request and ticket, from every environment and every world. The

@@ -332,8 +332,10 @@ theorem okPost_policy_read (P : World → Prop) :
   rcases hp : w'.policy with _ | q <;> rw [hp] at hr <;> simp at hr
   rw [hr.1]
 
+variable [Stop] in
 @[simp] theorem itemAt_policy_pair (p : Policy) : itemAt 0 (enc p) = pure (enc p.pair) := rfl
 
+variable [Stop] in
 theorem slice_policy_epoch (p : Policy) :
     sliceSem (enc p) (enc (3 : Nat)) (enc (6 : Nat)) =
       pure (.tuple [enc p.epoch, enc p.serial, enc p.revoked]) := by

@@ -4,14 +4,16 @@ set_option autoImplicit false
 /-!
 How the typed values of the translation are Python values: `enc` writes a Lean value as a
 Python value, and `dec` reads it back, with `none` for a value it does not read. A leaf decodes
-its arguments with `decM`, which raises on such a value. A Python operation on the same value
-need not raise (a negative `int` where a natural number is expected, for example); nor need it
-raise on an operation that `Python.Sem` leaves outside the subset. A theorem says nothing about
-CPython in a run where a decoding fails or an operation leaves the subset.
+its arguments with `decM`, for which such a value is outside the model (`bad` of `Python.Sem`): a
+Python operation on it need not raise (a negative `int` where a natural number is expected, for
+example). `someM` reads a value of which Python takes a part, where `None` raises. The theorems hold
+for every value of the unknown in `bad`, so no run that they describe decodes such a value
+(`Python.Supported`).
 -/
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 class Enc (α : Type) where
   enc : α → Val
@@ -24,7 +26,16 @@ export Enc (enc)
 def decM {α : Type} [Dec α] (v : Val) : M α :=
   match Dec.dec v with
   | some a => pure a
-  | none => raise
+  | none => bad
+
+/-- Read a value on which the next Python operation is a subscript, an attribute or an unpacking.
+`None` raises there, as in CPython (`None["state"]` and `a, b = None` are a `TypeError`, `None.x` an
+`AttributeError`). Any other value that does not decode is outside the model (`bad`), as in `decM`.
+The dump writes it only where Python does such an operation on that value
+(`NONE_RAISES` of `scripts/python_dump.py`). -/
+def someM {α : Type} [Dec α] : Val → M α
+  | .none => raise
+  | v => decM v
 
 instance : Enc Role := ⟨fun | .alice => .str "alice" | .bob => .str "bob"⟩
 instance : Dec Role := ⟨fun | .str "alice" => some .alice | .str "bob" => some .bob | _ => none⟩
@@ -105,15 +116,17 @@ def statusKey (k : String) : Val → M Val
   | .tuple [a, b, c, d, e] =>
     if k = "state" then pure a else if k = "outstanding" then pure b
     else if k = "remaining_starts" then pure c else if k = "remaining_answers" then pure d
-    else if k = "prefix_failed" then pure e else raise
-  | _ => raise
+    else if k = "prefix_failed" then pure e else bad
+  | _ => bad
 
-/-- `x[i]` on a tuple or a list, for a constant index `i ≥ 0`: the element, or `IndexError`. -/
+/-- `x[i]` on a tuple or a list, for a constant index `i ≥ 0`: the element; an index outside it, or a
+value that is not a tuple or a list, is outside the model (`bad`), where CPython raises `IndexError` or
+`TypeError`. -/
 def itemAt (i : Nat) : Val → M Val
   | .tuple xs | .list xs => match xs[i]? with
     | some v => pure v
-    | none => raise
-  | _ => raise
+    | none => bad
+  | _ => bad
 
 /-- Reading back what was written gives the value. -/
 class Round (α : Type) [Enc α] [Dec α] : Prop where
@@ -153,6 +166,7 @@ instance : Round (Option Nat) := ⟨fun a => by
   | some n => simp [enc,encNat,Dec.dec]⟩
 instance : Round (Option Bytes) := ⟨fun a => by cases a <;> rfl⟩
 
+omit [Stop] in
 theorem mapM_dec_enc {α : Type} [Enc α] [Dec α] [Round α] :
     ∀ xs : List α, (xs.map enc).mapM (Dec.dec (α := α)) = some xs
   | [] => rfl

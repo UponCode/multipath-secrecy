@@ -12,6 +12,7 @@ start counter is within its cap (`Core_status_sem`). The callers below read no o
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 @[simp] theorem statusKey_state (s : Status) : statusKey "state" (enc s) = pure (enc s.state) := by
   show statusKey "state" (.tuple [_, _, _, _, _]) = _
@@ -117,6 +118,7 @@ theorem eqOn_status_key_bob {β : Type} {P : World → Prop} {meth : Methods}
         rw [bind_map_left]
         exact congrFun (congrFun (bind_ext fun s => by rw [hkb s, pure_bind, h s]) e) w
 
+omit [Stop] in
 /-- A read of the role: the rest runs with the role of the handle in the world. -/
 theorem attr_role_run {β : Type} (r : Ref) (F : Role → M β) (e : Env) (w : World) :
     (attr r Handle.role >>= F) e w = F (w.handle r).role e w := rfl
@@ -148,6 +150,7 @@ theorem eqOn_status_outstanding_on {β : Type} {P : World → Prop} {meth : Meth
   eqOn_status_key_on hs x "outstanding" (fun s => enc s.outstanding) statusKey_outstanding
     statusKey_bob_outstanding hP hPs h
 
+omit [Stop] in
 /-- After a read of the controller memory `f w.ctl = x`, a condition on `f w.ctl` is one on `x`. -/
 theorem cond_ctl {Φ : Ref → World → Prop} {P : World → Prop} (f : Control → Ref) (x : Ref)
     (hP : ∀ w, P w → Φ (f w.ctl) w) : ∀ w, P w ∧ f w.ctl = x → Φ x w := by
@@ -156,12 +159,14 @@ theorem cond_ctl {Φ : Ref → World → Prop} {P : World → Prop} (f : Control
   rw [h.2] at this
   exact this
 
+omit [Stop] in
 theorem still_blockNames (n : Loose (List (Loose Int))) : Still (blockNames n) := by
   unfold blockNames
   split
   · exact still_ite _ (still_pure _) still_raise
   · exact still_raise
 
+omit [Stop] in
 /-- The condition of `eqOn_status_key` reads only the role and start cap of the handle and the
 device part of its store. -/
 theorem bySig_status_cond (x : Ref) :
@@ -188,15 +193,18 @@ theorem bySig_status_cond (x : Ref) :
 @[simp] theorem itemAt_pair_snd {α β : Type} [Enc α] [Enc β] (p : α × β) :
     itemAt 1 (enc p) = pure (enc p.2) := rfl
 
+omit [Stop] in
 theorem still_side (r : Ref) (ρ : Role) : Still (Core.side r ρ) := by
   unfold Core.side
   exact still_bind (still_attr _ _) fun _ => still_ite _ still_raise (still_pure _)
 
+omit [Stop] in
 theorem still_rotationAllowed (r : Ref) : Still (Core.rotationAllowed r) := by
   unfold Core.rotationAllowed Core.transition
   exact still_bind (still_bind (still_attr _ _) fun _ => still_bind (still_attr _ _) fun _ =>
     still_pure _) fun _ => still_ite _ still_raise (still_pure _)
 
+omit [Stop] in
 theorem still_stream (r : Ref) (ρ : Role) : Still (Core.stream r ρ) := by
   unfold Core.stream Core.side
   exact still_bind (still_bind (still_attr _ _) fun _ => still_ite _ still_raise (still_pure _))

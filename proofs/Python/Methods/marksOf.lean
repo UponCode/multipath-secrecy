@@ -7,6 +7,7 @@ on the tests that both sides make. -/
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 theorem marksOf_sem (C : Crypto) (meth : Methods) (gens : Gens) (a : Ref) (b : Ref) :
     run meth gens ["a", "b"] (marksOfAst C) [enc a, enc b] = enc <$> marksOf a b := by

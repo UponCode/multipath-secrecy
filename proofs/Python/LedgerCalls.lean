@@ -12,6 +12,7 @@ of the controller, which is a value other than `None` (the placeholder `.obj .ot
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- For a registry path other than `None` (the placeholder `.obj .other`), the body with
 Python's own first statement `if path is None: return` runs as the body of the dump, whose first
@@ -22,9 +23,10 @@ theorem witness_path_other (C : Crypto) (meth : Methods) (gens : Gens) (vs : Lis
     run meth gens ["path", "pair", "epoch", "serial", "marks", "publish", "revoke", "owner", "claim",
       "expected", "successor", "names", "label"] (witnessAst C) (.obj .other :: vs) := by
   have hw : witnessAst C = (.if_ (.leaf (fun vs => match vs with
-      | [] => do pure (enc (false)) | _ => raise) []) [(.ret (.const .none))] []) ::
+      | [] => do pure (enc (false)) | _ => bad) []) [(.ret (.const .none))] []) ::
       (witnessAst C).tail := rfl
   unfold run witnessPathAst
+  refine ite_congr rfl (fun _ => ?_) fun _ => rfl
   conv => rhs; rw [hw]
   congr 1
   apply exec_cons_congr
@@ -41,9 +43,10 @@ theorem witness_path_ne (C : Crypto) (meth : Methods) (gens : Gens) (path : Val)
   have he : eqSem path .none = false := by
     cases path <;> (try cases ‹Obj›) <;> first | exact absurd rfl hp | rfl
   have hw : witnessAst C = (.if_ (.leaf (fun vs => match vs with
-      | [] => do pure (enc (false)) | _ => raise) []) [(.ret (.const .none))] []) ::
+      | [] => do pure (enc (false)) | _ => bad) []) [(.ret (.const .none))] []) ::
       (witnessAst C).tail := rfl
   unfold run witnessPathAst
+  refine ite_congr rfl (fun _ => ?_) fun _ => rfl
   conv => rhs; rw [hw]
   congr 1
   apply exec_cons_congr

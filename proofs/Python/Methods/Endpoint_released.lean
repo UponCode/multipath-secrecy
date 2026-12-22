@@ -7,6 +7,7 @@ on the tests that both sides make. -/
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 theorem Endpoint_released_sem (C : Crypto) (meth : Methods) (gens : Gens) (self : Ref) (count : Nat) :
     run meth gens ["self", "count"] (Endpoint_releasedAst C) [enc self, enc count] = enc <$> Endpoint.released self count := by

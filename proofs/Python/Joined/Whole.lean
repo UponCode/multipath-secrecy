@@ -5,6 +5,7 @@ set_option autoImplicit false
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 open Py Py.Program
 namespace Py.Joined
+variable [Stop]
 variable (C : Crypto) (n : Nat)
 
 open Execution
@@ -24,6 +25,7 @@ outstanding position, as `.other` does, which is read from the source, not prove
 def normal (p : Loose Position) : Loose Position :=
   if (posVal p).isSome then p else .other
 
+omit [Stop] in
 /-- Every normalized position has a Python value. -/
 theorem normal_ok (p : Loose Position) : (posVal (normal p)).isSome = true := by
   unfold normal
@@ -31,6 +33,7 @@ theorem normal_ok (p : Loose Position) : (posVal (normal p)).isSome = true := by
   · assumption
   · rfl
 
+omit [Stop] in
 /-- The translation compares a normalized position with an outstanding spot as the position
 itself. -/
 theorem compare_normal (p : Loose Position) (s : Option Spot) :
@@ -51,6 +54,7 @@ theorem compare_normal (p : Loose Position) (s : Option Spot) :
           simp [posVal] at h
         simp [samePosition,ne]
 
+omit [Stop] in
 /-- The translation's `Controller.settle` gives the same computation on `normal p` as on `p`. -/
 theorem settle_normal (r : Loose Request) (p : Loose Position) (b : Loose Bool) :
     Controller.settle r (normal p) b = Controller.settle r p b := by
@@ -84,6 +88,7 @@ def next (m : Process) (e : Env) : Command → Option (Process × Option Val)
   | .settle r p b => m.pyNext C (n+7) v root registry e (.settle r (normal p) b)
   | c => m.pyNext C (n+7) v root registry e c
 
+omit [Stop] in
 private theorem old_view (m : Process) (e : Env) (c : Command) (h : c.Covered) :
     (m.next C c e).2.map Shown.py = (m.next C c e).2.map showVal := by
   cases c <;> try exact False.elim h

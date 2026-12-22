@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- Python subtracts integers: with `label + count = 0` it computes `last = -1` and the
 dump then fails to read `-1` as a natural number, where the translation computes `0`. -/

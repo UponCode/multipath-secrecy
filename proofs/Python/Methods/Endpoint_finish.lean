@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 theorem Endpoint_finish_sem (C : Crypto) (meth : Methods) (gens : Gens) (self : Ref) (record : Handover) :
     run meth gens ["self", "record"] (Endpoint_finishAst C) [enc self, enc record] = enc <$> Endpoint.finish self record := by

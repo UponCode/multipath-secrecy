@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 set_option maxHeartbeats 4000000 in
 theorem Endpoint_streamAnswer_sem (C : Crypto) (meth : Methods) (gens : Gens) (self : Ref) (name : Nat) (echo : Bytes)

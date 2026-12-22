@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 set_option maxHeartbeats 4000000 in
 /-- `_local_batch` as Python runs it, given that `_released` and `_take_chunk(name,
@@ -16,7 +17,7 @@ theorem localBatch_sem (C : Crypto) (meth : Methods) (gens : Gens) (ep : Ref) (n
   simp only [enc_ref] at hc_Endpoint_released hc_takeChunk
   simp [run,argsEnv,exec,execOne,evalE,evalL,lookupM,bindNames,Locals.set,
     localBatchAst,localBatch]
-  refine loop_each meth gens raise ["name"] _ _
+  refine loop_each meth gens bad ["name"] _ _
     (fun (keys : List Bytes) (loc : Locals) => loc "ep" = some (.obj (.ref ep)) ∧
       loc "names" = some (enc names) ∧ loc "keys" = some (enc keys)) ?_ names [] _ _ _ ?_ ?_
   · intro s loc a k k' h hk

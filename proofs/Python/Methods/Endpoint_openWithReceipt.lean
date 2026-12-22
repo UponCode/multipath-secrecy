@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- Python counts the checks left down in integers and stores the result as a natural number: the
 translation's count, also from a row with none left. -/

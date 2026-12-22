@@ -46,19 +46,22 @@ namespace Py
 
 /-! ### The wrapper -/
 
+variable [Stop] in
 /-- `req.serial`, as the dumped `settle` reads it in `self._publish(req.serial)`
 (`settle_publish_call`): a leaf of the dump whose meaning is `serialOf` of the decoded request. -/
 def reqSerialAst : Expr :=
   .leaf (fun vs => match vs with
     | [req] => do let req ← (decM req : M (Loose Request)); pure (enc (serialOf req))
-    | _ => raise) [.name "req"]
+    | _ => bad) [.name "req"]
 
+variable [Stop] in
 /-- The dumped `settle` ends with `self._publish(req.serial)`, written with `reqSerialAst` and the
 default `names=()`, which the dump passes as the empty tuple. -/
 theorem settle_publish_call (C : Crypto) :
     (Controller_settleAst C).getLast? =
       some (.expr (.call "Controller.publish" [.name "self", reqSerialAst, .tuple []])) := rfl
 
+variable [Stop] in
 /-- The body of `guarded` in `_guard` (`pilot/controller.py`), as syntax of `Python.Sem` written
 by hand (`scripts/python_dump.py` locks the text of `_guard`):
 
@@ -78,6 +81,7 @@ def guardAst (op : String) (ps : List String) : List Stmt :=
     .expr (.call "Controller.publish" [.name "self", reqSerialAst, .tuple []]),
     .ret (.name "result")]
 
+variable [Stop] in
 /-- `guarded` of a method with the parameters `self, req`: the call of the method, then
 `_publish` with the serial of the request, then the method's value. -/
 theorem run_guardAst (meth : Methods) (gens : Gens) (op : String) (self : Val)
@@ -88,6 +92,7 @@ theorem run_guardAst (meth : Methods) (gens : Gens) (op : String) (self : Val)
   simp [run,guardAst,reqSerialAst,argsEnv,exec,execOne,evalE,evalL,lookupM,bindNames,Locals.set,
     Out.andThen,Out.value]
 
+variable [Stop] in
 /-- `guarded` of a method with the parameters `self, req, a`. -/
 theorem run_guardAst3 (meth : Methods) (gens : Gens) (op a : String) (ha : a ≠ "self")
     (hb : a ≠ "req") (self : Val) (req : Loose Request) (y : Val) :
@@ -320,6 +325,7 @@ theorem eqOn_guardAst {α : Type} {P : World → Prop} (f : α → Val) (g : Uni
 
 /-! ### Self-checks -/
 
+variable [Stop] in
 /-- A wrapped method that returns 1 and a `_publish` that returns `None`: `guarded` returns 1. -/
 example (gens : Gens) (self : Val) (req : Loose Request) :
     run (fun f _ => if f = "op" then pure (.int 1) else pure .none) gens ["self", "req"]
@@ -327,6 +333,7 @@ example (gens : Gens) (self : Val) (req : Loose Request) :
   rw [run_guardAst]
   simp
 
+variable [Stop] in
 /-- When `_publish` raises, `guarded` raises, whatever the method returned. -/
 example (gens : Gens) (self : Val) (req : Loose Request) :
     run (fun f _ => if f = "op" then pure (.int 1) else raise) gens ["self", "req"]
@@ -334,10 +341,11 @@ example (gens : Gens) (self : Val) (req : Loose Request) :
   rw [run_guardAst]
   simp
 
-/-- With fewer than two arguments `guarded` raises, as CPython does. -/
+variable [Stop] in
+/-- With fewer than two arguments `guarded` is outside the model (`run`); CPython raises. -/
 example (meth : Methods) (gens : Gens) (self : Val) :
-    run meth gens ["self", "req"] (guardAst "op" ["self", "req"]) [self] = raise := by
-  simp [run,guardAst,argsEnv,exec,execOne,evalE,evalL,lookupM]
+    run meth gens ["self", "req"] (guardAst "op" ["self", "req"]) [self] = bad := by
+  simp [run]
 
 end Py
 end Retry.Renewal.Onward.Lifetime.Transition.Stream.Host

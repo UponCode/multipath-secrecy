@@ -4,6 +4,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- `offer_rotation(store, anchor, again=False)`: the translation has no `again` and is the
 method with its default `again=False`; the keyword-only argument is passed last. The callee

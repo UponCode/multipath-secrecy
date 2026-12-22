@@ -1404,6 +1404,7 @@ def Endpoint.takeOver (C : Crypto) (self : Ref) (ticket : Bytes) (new_store : Re
       let (carrier, payload) ← parseFrame ticket (block + 16)
       mayRefuse
       let new_store ← Endpoint.paths self new_store
+      let other ← (do let r ← attr self Handle.role; pure r.other)
       let t15 ← cleanup (do
           Endpoint.step self (do
             if (decide (carrier ≠ 11)) then do
@@ -1431,7 +1432,7 @@ def Endpoint.takeOver (C : Crypto) (self : Ref) (ticket : Bytes) (new_store : Re
                     let text := xorBytes (payload.take 1024) (chunk.take 1024)
                     let names := (List.range count).map fun i => number (slice text (27+4*i) (31+4*i))
                     let label ← Endpoint.successor self
-                    let t21 ← choice
+                    let t21 ← (do let old ← attr self Handle.label; let me ← attr self Handle.role; ticketTest me other old label count names text)
                     if t21 then do
                       let t22 ← (do Sql.setIntent self none; pure (Answer.mk .refused []))
                       pure (Sum.inl t22)

@@ -38,6 +38,9 @@ theorem mayRefuse : Steady mayRefuse := look _
 theorem coin : Steady coin := fun _ => sat_coin (fun _ => rfl) rfl
 theorem token : Steady token := fun _ => sat_token (fun _ => rfl) rfl
 theorem choice : Steady choice := fun _ => sat_choice fun _ => rfl
+theorem ticketTest (me other : Role) (old new count : Nat) (names : List Nat) (text : Bytes) :
+    Steady (ticketTest me other old new count names text) := fun _ =>
+  sat_ticketTest _ _ _ _ _ _ _ (fun _ => rfl) rfl
 theorem need (x : Option α) : Steady (need x) := fun _ => sat_need _ (fun _ _ => rfl) rfl
 theorem loose (x : Loose α) : Steady x.need := by
   cases x
@@ -111,7 +114,7 @@ macro "steady_core" : tactic => `(tactic| with_reducible first
 syntax "steady_leaf" : tactic
 macro_rules | `(tactic| steady_leaf) => `(tactic| with_reducible first
   | exact Steady.setAttr _ _ | exact Steady.mayRefuse | exact Steady.coin | exact Steady.token
-  | exact Steady.choice | exact Steady.need _ | exact Steady.loose _ | exact Steady.xorB _ _
+  | exact Steady.choice | exact Steady.ticketTest _ _ _ _ _ _ _ | exact Steady.need _ | exact Steady.loose _ | exact Steady.xorB _ _
   | exact Steady.addMasks _ _ | exact Steady.exec _ _ | exact Steady.edit _
   | exact Steady.policyGuarded _ _ | exact Steady.siteEdit _ _ | exact Steady.spend _ _ _
   | exact Steady.look _ | exact Steady.find _ | assumption

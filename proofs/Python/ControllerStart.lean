@@ -27,6 +27,7 @@ def startBody (C : Crypto) (req : Loose Request) : M (List Bytes) := do
 theorem start_guard (C : Crypto) (req : Loose Request) :
     Controller.start C req = Controller.guard req (startBody C req) := rfl
 
+variable [Stop] in
 /-- The dumped body of `Controller.start` (without its decorator) as Python runs it, with its
 calls run as Python, gives the encoded result of the translation's body `startBody` on worlds
 where the start counter of the controller's first handle is within its cap. -/
@@ -50,6 +51,7 @@ theorem Controller_start_body (C : Crypto) (meth : Methods) (gens : Gens) (self 
   rw [ha] at hs
   exact hs
 
+variable [Stop] in
 /-- `Controller.start` as `startProg` runs it: the decorator `_guard` as the frozen leaf
 `Controller.guard` around the dumped body, whose calls run as Python. (`Python.Program` runs the
 decorator as Python: `Python.Guard`.) -/

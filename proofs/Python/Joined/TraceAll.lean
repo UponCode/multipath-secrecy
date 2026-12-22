@@ -3,6 +3,7 @@ set_option autoImplicit false
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 open Py Py.Program
 namespace Py.Joined
+variable [Stop]
 variable (C : Crypto) (n : Nat)
 
 open Execution
@@ -31,11 +32,13 @@ example : readValue (.settle .other .other (.val true)) (.str "retired") = some 
   rfl
 example : readValue .revoke .none = none := rfl
 
+omit [Stop] in
 private theorem frames (r : Loose Request) (xs : List Bytes) :
     readValue (.start r) (showVal (.frames xs)) = some (.frames xs) := by
   change Shown.frames <$> (xs.map enc).mapM Dec.dec = _
   rw [mapM_dec_enc' xs]; rfl
 
+omit [Stop] in
 private theorem back (m : Process) (e : Env) (c : Command) :
     ((m.next C c e).2.map showVal).bind (readValue c) = (m.next C c e).2 := by
   cases c <;> simp only [Process.next,Command.run,bind_run,pure_run]

@@ -7,6 +7,7 @@ on the tests that both sides make. -/
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 theorem Core_rotationAllowed_sem (C : Crypto) (meth : Methods) (gens : Gens) (self : Ref) (hc_Core_transition : ∀ (x0 : Ref), meth "Core.transition" [enc x0] = enc <$> Core.transition x0) :
     run meth gens ["self"] (Core_rotationAllowedAst C) [enc self] = enc <$> Core.rotationAllowed self := by

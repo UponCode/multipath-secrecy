@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 theorem Endpoint_takeChunk_sem (C : Crypto) (meth : Methods) (gens : Gens) (self : Ref) (name : Nat) (purpose : Purpose) :
     run meth gens ["self", "name", "purpose"] (Endpoint_takeChunkAst C) [enc self, enc name, enc purpose] = enc <$> Endpoint.takeChunk self name purpose := by

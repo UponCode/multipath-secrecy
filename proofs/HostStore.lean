@@ -20,6 +20,71 @@ def connection {α : Type} (body : M α) : M α := do mayRefuse; body
 
 def slice (x : Bytes) (i j : Nat) : Bytes := (x.drop i).take (j - i)
 
+/-! The test of `Endpoint.take_over` on the text of a ticket, written as Python evaluates it: the
+operands of `or` from left to right, the first true one ends it, and an index outside the text
+raises. -/
+
+/-- `n.to_bytes(8, "big")` for a session label, which is a number here. A number from `2^64` on,
+which no label of eight bytes has, gives the last eight bytes. -/
+def long (n : Nat) : Bytes := (List.range 8).map fun i => UInt8.ofNat (n / 256^(7-i))
+
+/-- `b[i]` for a byte string. Python raises `IndexError` outside it. -/
+def byteAt (b : Bytes) (i : Nat) : M Nat :=
+  match b[i]? with
+  | some x => pure x.toNat
+  | none => raise
+
+/-- `a or b` for two tests: `b` is not evaluated when `a` is true. -/
+def orTest (a b : M Bool) : M Bool := do let x ← a; if x then pure true else b
+
+/-- `ROLE_CODES`. -/
+def roleCode : Role → Nat | .alice => 1 | .bob => 2
+
+/-- Whether `take_over` on the side `me`, with the other side `other`, refuses the decrypted block `text` as "not a ticket of this
+session and version". In the order of the source: the prefix `IC-CTL`; the control version 2; the
+purpose 5 (a ticket); the code 6 of the profile; the code of the other side's role; the label `old`
+of this session; the label `new` of the next one; the number `count` of the names; a byte other
+than zero after the names; names that are not strictly ascending (`names != sorted(set(names))`); a
+name under which this side sends (with the direction `alice-to-bob`, Alice sends under every
+name). -/
+def ticketTest (me other : Role) (old new count : Nat) (names : List Nat) (text : Bytes) : M Bool :=
+  orTest (pure (decide (text.take 6 ≠ [73,67,45,67,84,76]))) <|
+  orTest (do let x ← byteAt text 6; pure (decide (x ≠ 2))) <|
+  orTest (do let x ← byteAt text 7; pure (decide (x ≠ 5))) <|
+  orTest (do let x ← byteAt text 8; pure (decide (x ≠ 6))) <|
+  orTest (do let x ← byteAt text 9; pure (decide (x ≠ roleCode other))) <|
+  orTest (pure (decide (slice text 10 18 ≠ long old))) <|
+  orTest (pure (decide (slice text 18 26 ≠ long new))) <|
+  orTest (do let x ← byteAt text 26; pure (decide (x ≠ count))) <|
+  orTest (pure ((text.drop (27+4*count)).any fun x => decide (x ≠ 0))) <|
+  orTest (pure (!decide (names.Pairwise (· < ·)))) <|
+  pure (names.any fun _ => decide (me = .alice))
+
+/-- A test that reads nothing and changes nothing: it gives an answer or raises. -/
+def PureTest (m : M Bool) : Prop := (∃ b, m = pure b) ∨ m = raise
+
+theorem PureTest.or {a b : M Bool} (h : PureTest a) (k : PureTest b) : PureTest (orTest a b) := by
+  rcases h with ⟨x,rfl⟩ | rfl
+  · cases x
+    · exact k
+    · exact .inl ⟨true,rfl⟩
+  · exact .inr rfl
+
+theorem PureTest.at (b : Bytes) (i n : Nat) : PureTest (do let x ← byteAt b i; pure (decide (x ≠ n))) := by
+  unfold byteAt
+  cases b[i]? with
+  | none => exact .inr rfl
+  | some x => exact .inl ⟨_,rfl⟩
+
+theorem ticketTest_pure (me other : Role) (old new count : Nat) (names : List Nat) (text : Bytes) :
+    PureTest (ticketTest me other old new count names text) := by
+  unfold ticketTest
+  exact .or (.inl ⟨_,rfl⟩) (.or (.at _ _ _) (.or (.at _ _ _) (.or (.at _ _ _) (.or (.at _ _ _)
+    (.or (.inl ⟨_,rfl⟩) (.or (.inl ⟨_,rfl⟩) (.or (.at _ _ _) (.or (.inl ⟨_,rfl⟩)
+      (.or (.inl ⟨_,rfl⟩) (.inl ⟨_,rfl⟩))))))))))
+
+attribute [irreducible] ticketTest
+
 def mapEach {α β : Type} (f : α → M β) : List α → M (List β)
   | [] => pure []
   | x :: xs => do let y ← f x; let ys ← mapEach f xs; pure (y :: ys)

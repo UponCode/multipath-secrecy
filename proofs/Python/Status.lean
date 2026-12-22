@@ -4,6 +4,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- Descends through two programs that agree on worlds where the role is Alice and the start
 counter is within its cap. -/

@@ -11,6 +11,7 @@ two names, and Python equality on the `purpose` strings.
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- A transition record reads back as itself. -/
 instance : Round Handover := ⟨fun h => by
@@ -37,7 +38,7 @@ instance : Round Handover := ⟨fun h => by
 
 instance : Round Purpose := ⟨fun p => by cases p <;> rfl⟩
 
-instance : EqEnc Purpose := ⟨fun a b => by cases a <;> cases b <;> rfl⟩
+instance : EqEnc Purpose := ⟨fun a b => by cases a <;> cases b <;> rfl,fun a => by cases a <;> rfl,fun a b => by cases a <;> cases b <;> rfl⟩
 
 /-- `x, y = v` on a pair. -/
 @[simp] theorem bindNames_pair {α β : Type} [Enc α] [Enc β] (env : Locals) (x y : String) (p : α × β) :
@@ -62,6 +63,11 @@ instance : EqEnc Purpose := ⟨fun a b => by cases a <;> cases b <;> rfl⟩
       ((a,b) :: ·) <$> (decM (.list vs) : M (List (Nat × Bytes))) :=
   decM_list_cons_enc (a,b) vs
 
+@[simp] theorem test_ite (c : Prop) (h : Decidable c) (a b : Val) :
+    (@ite Val c h a b).test = @ite (M Bool) c h a.test b.test := by
+  cases h <;> rfl
+
+omit [Stop] in
 @[simp] theorem truthy_ite (c : Prop) (h : Decidable c) (a b : Val) :
     (@ite Val c h a b).truthy = @ite Bool c h a.truthy b.truthy := by
   cases h <;> rfl
@@ -93,17 +99,21 @@ theorem loop_each {α σ β : Type} [Enc α] (meth : Methods) (gens : Gens) (y :
 @[simp] theorem decM_material_option' (m : Material) :
     (decM (Val.obj (.material m)) : M (Option Material)) = pure (some m) := rfl
 
+omit [Stop] in
 /-- `answer_action(left, has, match)` with literal arguments, as `simp` leaves them. -/
 @[simp] theorem answer_rule_00 (left : Nat) :
     rule Dispatch.answerDecisionTree left 0 0 0 0 = if left = 0 then 0 else 1 :=
   answer_rule left false false
+omit [Stop] in
 @[simp] theorem answer_rule_10 (left : Nat) :
     rule Dispatch.answerDecisionTree left 1 0 0 0 = if left = 0 then 0 else 2 :=
   answer_rule left true false
+omit [Stop] in
 @[simp] theorem answer_rule_11 (left : Nat) :
     rule Dispatch.answerDecisionTree left 1 1 0 0 = if left = 0 then 0 else 3 :=
   answer_rule left true true
 
+omit [Stop] in
 /-- A `with self._step():` block that returns the value of its body. -/
 theorem step_value_map {α : Type} [Enc α] (r : Ref) (X : M Out) (Y : M α)
     (h : X = (fun a => Out.ret (enc a)) <$> Y) :
@@ -128,8 +138,10 @@ instance : Round Opening := ⟨fun o => by
     cmpSem .is_ (enc o) .none = pure o.isNone := by
   cases o <;> rfl
 
+omit [Stop] in
 theorem still_mayRefuse : Still mayRefuse := still_look _
 
+omit [Stop] in
 /-- A pure map of the result moves into `try: ... except BaseException: ...; raise`. -/
 theorem map_cleanup {α β : Type} (f : α → β) (body : M α) (handler : M Unit) :
     f <$> Host.cleanup body handler = Host.cleanup (f <$> body) handler := by
@@ -146,6 +158,7 @@ theorem map_cleanup {α β : Type} (f : α → β) (body : M α) (handler : M Un
     cases r2 <;> rfl
   | died => rfl
 
+omit [Stop] in
 /-- Two `with Core(...)` blocks followed by continuations agree when one body, on the handle
 the block opens, is the other mapped by `g`, and the continuations agree through `g`. -/
 theorem withCore_bind_congr {α β γ : Type} (r : Ref) (x : Ref → M α) (y : Ref → M β) (g : β → α)
@@ -155,6 +168,7 @@ theorem withCore_bind_congr {α β γ : Type} (r : Ref) (x : Ref → M α) (y : 
   rw [h, ← map_cleanup]
   simp only [bind_assoc, bind_map_left, pure_bind, hk]
 
+omit [Stop] in
 /-- The same for a block whose result is mapped. -/
 theorem withCore_map_congr {α β : Type} (r : Ref) (x : Ref → M α) (y : Ref → M β) (g : β → α)
     (h : x r = g <$> y r) : withCore r x = g <$> withCore r y := by

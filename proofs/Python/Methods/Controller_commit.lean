@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- `Controller._commit` as Python runs it equals the translation `Controller.commit`, for any
 Python value `nv` of `names` whose truth value is that of the list `names` (a list or a tuple
@@ -12,7 +13,7 @@ tuple, and `label` is `None` when `names` is empty. The translation reads `self.
 when `names` is empty; that read changes nothing. -/
 theorem Controller_commit_sem (C : Crypto) (meth : Methods) (gens : Gens) (self : Val)
     (epoch serial : Nat) (marks : Nat × Nat) (pending : Nat) (names : List Nat) (nv : Val)
-    (hnv : nv.truthy = !names.isEmpty)
+    (hnv : nv.test = pure (!names.isEmpty))
     (hc_witness : ∀ (pair owner s : Nat) (label : Option Nat),
       meth "witness" [.obj .other, enc pair, enc epoch, enc serial, enc marks, .bool true,
         .bool false, enc (OwnerId.of owner), .bool false, .tuple [enc s], enc pending, nv,

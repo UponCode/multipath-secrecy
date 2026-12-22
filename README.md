@@ -5,14 +5,33 @@ over several routes and use them to send data, with information-theoretic bounds
 a computationally unbounded adversary under the assumptions of the model: the devices share a
 preloaded secret; their secret randomness is uniform, independent and unknown to the adversary; in
 every attempt at least one of the `m + 1` routes is not observed; and the adversary is limited to
-the moves and budgets of the game (see below). The repository contains the Lean development (252
+the moves and budgets of the game (see below). The repository contains the Lean development (679
 modules and an axiom audit, Lean 4.36.0, no Mathlib), a byte-level specification of the wire
 profiles, a reference bench in Python with a second implementation in JavaScript, and test vectors
 generated from the Lean definitions. All bounds are stated as exact inequalities between counts
 over finite lists of equiprobable outcomes; they refer to the model described in
 [SOUNDNESS.md](SOUNDNESS.md), not to the code of the bench.
 
-The newest result joins the shipped controller and the games for one fixed client. The
+The newest result runs the bytecode of the shipped controller. `scripts/bytecode_dump.py` writes
+the code objects of CPython 3.13.14 for the 81 functions of the managed profile 6, and for the
+wrapper of `_guard`, as Lean data, and a machine in Lean executes them (`proofs/PyBC/`,
+`proofs/BCRun/`). For every list of commands, with failures of disk operations and lost processes,
+every command returns what the translated controller returns for the same commands and random
+bytes and some decisions about failures, or raises with it, or loses its process with it, and the
+files agree (`BCRun.Final.history_sim`, `history_ends`). What was shown is a history of the
+specification (`all_histories`). Without failures, and under conditions on the sizes of numbers
+and byte strings, both show the same results and end with related stores (`history_counted`; one
+decision about a change count is fixed there for some `settle` commands). For the fixed client of
+`n` epochs described below the conditions are proved, and the bound given there holds for the run
+of the bytecode (`bound`). No theorem has the correctness of the machine or of a function as a
+hypothesis. Trusted, and tested beside CPython only: that the machine executes an instruction as
+the interpreter does; what each primitive does, which includes SQLite, the file system, the hash
+functions and 36 helper functions of the package; and the dispatcher that makes the Python calls.
+The theorems do not compare the class of an exception.
+[SOUNDNESS §3.32](SOUNDNESS.md#332-the-captured-bytecode-over-whole-histories) and
+[the account of every function and primitive](docs/BYTECODE_ACCOUNT.md) give the scope.
+
+An earlier result joins the shipped controller and the games for one fixed client. The
 controller of the registered managed profile 6, translated statement by statement into Lean
 (`proofs/HostSource.lean`), is run over four epochs by a fixed sequence of 92 commands from a
 uniform 2272-byte seed and uniform random words. On every seed and tape the run finishes and
@@ -55,7 +74,8 @@ hand-written wrapper of `_guard`). `Joined.all_histories` (whole histories) and
 assume such a registry and an admissible `n`.
 A `settle` position with no Python value is represented there by the placeholder of another
 value. Correspondence with CPython, the concrete effects of the leaves
-and the hand-written renderings of `_guard` and of one test of `witness` remain trusted; section
+and the hand-written renderings of `_guard` and of one test of `witness` remain trusted in these
+theorems; section
 3.31 of SOUNDNESS lists every trusted part. The proofs are
 in `proofs/Python/`, and
 [SOUNDNESS §3.30](SOUNDNESS.md#330-the-python-controller-against-its-translation-the-call-tree-of-controllerstart)
@@ -118,7 +138,7 @@ namespace `Retry.<Module>`.
 | `Boundaries.many`, `ThreeRoots.pilot3_three`, `ThreeRoots.safe`, `ThreeRoots.pilot3_flights_three` | Two results. For any finite number of points of adaptation, each choosing new bytes from its own memory, the bytes so far and all decision rows (states included), the acceptances under all names in order at a tighter limit are a prefix of those at a larger one, for one strategy, counting mode and starting state, even when the continuations differ (`many`); this compares runs and is no bound. Then three root sendings under 8, 9 and 10 with one secret uniform hash key, values fixed before the draw and two points of adaptation: the first segment depends on the tag of 8, the second on the tags of 8 and 9 and the report on the first segment, the third on the three tags, that report and the report on the first two segments. The event: at 8, 9 or 10 an acceptance other than Alice's result over the whole input; at 9 any acceptance on the first segment; at 10 any acceptance on the first two; any acceptance at 11 to 15. It is at most `8 / 2^64` for every fixed check limit, counting mode and starting counter: each sent root costs one term (a blind guess when its set came before its tag, a forgery otherwise) and each other root one guess. `pilot3_flights_three` applies it to three flights whose later segments may pass frames of the earlier sendings (`three_inputs`). Up to eight sendings in any fixed order: next row. A value chosen after a report, child names, secrecy, availability, delivery of confirmations and whole sessions are outside. | `8 / 2^64` (this event, three sendings, any fixed limit) |
 | `Octet.pilot3_eight`, `Octet.pilot3_schedule`, `Octet.all_prefixes`, `Octet.pilot3_network`, `Octet.three_count` | Eight root sendings with seven points of adaptation. Alice sends under the roots of an order fixed before the draw, each root at most once, with values fixed before the draw; one secret uniform hash key and the eight root masks are drawn independently and uniformly. Stage `n` releases the tag of the `n`-th root of the order, and the strategy appends any envelopes chosen from the released tags, the input so far and every earlier report (each root decision with the reason of a refusal, the accepted material and the confirmation frame, from an empty buffer at the limit of the run). A slot without a root adds a point of adaptation and releases nothing; a root missing from the order is never released. The event: some root accepts anything on the input made before the release of its tag, or anything other than exactly Alice's result over the whole input; any acceptance under a missing root counts. It is at most `8 / 2^64 = 2^-61` for every schedule and every fixed check limit, counting mode and starting counter: each root costs one term (a blind guess when its set came before its tag, a forgery otherwise), no root is charged twice, and a tag not yet released changes nothing before its release (`no_lookahead`). For the same strategy, no event without a limit is equivalent to safety at every fixed limit, every boundary and every prefix of the input (`all_prefixes`). The experiment of the previous row is the order 8, 9, 10, with an equal count (`three_count`); `pilot3_network` applies the bound to flights whose later stages may pass frames of any released sending. Values or an order chosen after a report, a limit changed within a run, child decisions and child names, secrecy, availability, delivery of confirmations and whole sessions are outside. | `8 / 2^64` (this event, eight sendings in any fixed order, any fixed limit) |
 
-The newest result has its own scale and is not of the `2^(w+1)` form above (names relative to
+The results about the controller have their own scale and are not of the `2^(w+1)` form above (names relative to
 `Retry.Renewal.Onward.Lifetime.Transition.Stream.Host.Dispatch`):
 
 | Theorem | Meaning in plain words | Bound |
@@ -126,6 +146,7 @@ The newest result has its own scale and is not of the `2^(w+1)` form above (name
 | `fixture_all`, `fixture_link` | Four epochs of the translated controller under the fixed client of `Online.lean`: for every key and random tape, `check` passes at every epoch boundary (no refused round, no alarm), the run finishes, every test of the network log of route `false` has the value of the real side of `byteMachine`, and the issued identifiers are distinct. | pointwise equality, no bound |
 | `fixture_bound`, `fixture_four_epochs`, `fixture_slack_small` | The same client: the probability that a test accepts the network log of the controller and the probability for the ideal side of `byteMachine`, over a uniform seed and tape. Two compositions, through `four_epochs` and through `online_privacy`. | `H ≤ I + ε`, `I ≤ H + 2ε`, `2ε < 2^-121` |
 | `fixtureN_all`, `fixtureN_link`, `fixtureN_bound`, `epoch_slack_small` | The same results for a pair provisioned with session cap `n` and a client that runs all `n` epochs, for every admissible `n` (`Adm n`: from 1 to `439208192231179800`, so that every request serial stays below `2^63`). One proof, through `online_privacy`. | pointwise equality; `H ≤ I + ε_n`, `I ≤ H + 2ε_n`, `2ε_n < n · 2^-123` |
+| `BCRun.Final.pointwise`, `score_eq`, `bound` | The same client on the captured bytecode of the controller: on every key and tape its network log is the one of the real side of `byteMachine`, and the bound of `fixtureN_bound` holds with the same terms. | that of `fixtureN_bound` |
 
 `γ` is the coefficient of the added term `γ/2^(w+1)` for a receipt named before its issue; it
 satisfies `2·a·2^(w+1) ≤ γ·2^κ`, where `a` bounds the number of guesses and the receipt mask has
@@ -153,7 +174,11 @@ the adversary without saying so in a hypothesis.
 
 ## What is not claimed
 
-There is no whole-program proof for Python or JavaScript. The results of
+There is no proof about CPython, SQLite or JavaScript themselves. The theorems of
+[SOUNDNESS §3.32](SOUNDNESS.md#332-the-captured-bytecode-over-whole-histories) are about captured code
+objects on a machine and with primitives defined in Lean. That CPython 3.13.14, SQLite and the file
+system behave like these definitions is tested on random and chosen runs, not proved, and another
+version of the interpreter has other code objects. The results of
 [SOUNDNESS §3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client) and [§3.29](SOUNDNESS.md#329-any-admissible-number-of-epochs-of-the-fixed-client)
 are about the Lean translation of the controller with the Lean byte functions, for one fixed
 client without storage faults and with one fixed sequence of identifier tokens, over a number
@@ -214,7 +239,7 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 
 | Path | Content |
 | --- | --- |
-| `proofs/` | The Lean development includes 274 modules and `Audit.lean`. See SOUNDNESS for assumptions and scope. |
+| `proofs/` | The Lean development includes 679 modules and `Audit.lean`. See SOUNDNESS for assumptions and scope. |
 | `proofs/Audit.lean` | Axiom audit over all project declarations. |
 | `proofs/Refresh.lean` through `proofs/SplitTapeLaw.lean` | Sequential renewal, delayed first confirmations and terminal key issue. See SOUNDNESS section 3.21. |
 | `proofs/LivePolicy.lean` through `proofs/LiveUse.lean` | Online feedback, real and randomized source games, two-route sampling and the grant example. |
@@ -226,11 +251,17 @@ are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the fu
 | `pilot/lifetime.py` | Integer planning for this model. See [the optional reserved mode](pilot/CORE.md#rotation-first-evaluation). |
 | `pilot/core.py`, `pilot/benchmark_core.py` | Dedicated batch interface, local sizing, rotation and measurement. |
 | `proofs/HostRuntime.lean` through `proofs/HostClaims.lean`, `proofs/HostSource.lean` | The shipped controller against a specification of the pair: the translated source, the fault model of the storage, and `every_history` with its consequences. See [SOUNDNESS §3.27](SOUNDNESS.md#327-the-program-of-the-controller-against-the-specification). |
+| `proofs/HostTicket.lean`, `scripts/check_ticket.py` | The test of the ticket text in `take_over`: the expected ticket of profile 6 always passes it, and the only reasons for which the checking transaction refuses; a comparison of the test with the condition of the source run by CPython. |
 | `proofs/HostChance.lean` | One fixed causal participant of the environment, every run under it an admissible execution, and the premises that are still missing between that run and the probabilistic experiment for a general participant. |
+| `proofs/HostWidth.lean`, `proofs/HostSizes.lean` | The widths of the key material in every world that the translated controller reaches (`history_sized`), kept by every function in every outcome; a sample of a wrong width is refused (`pair_sample`, `start_sample`) |
 | `proofs/HostGame.lean` through `proofs/Registry.lean` (`HostGame`, `JournalGame`, `Dispatcher`, `Online`, `Six`, `Launch`, `Registry`) | The byte-level game `byteMachine`, executions of the translated controller under a dispatcher that observes one route, the host score, `online_privacy`, `check`, `to_experiment`, `four_epochs` and the fixed client. [SOUNDNESS §3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client). |
 | `proofs/Fixture.lean`, `proofs/Fixture/` | The proofs for the fixed client: one step lemma per command of the four epochs, the game side, the simulation, `fixture_all`, `fixture_bound`, `fixture_four_epochs`, `fixture_link`, the numbers of the bound (`Fixture/Numbers.lean`) and their exact statements (`Fixture/Status.lean`). The files `Fixture/N*.lean` state the same for any admissible session cap, with one set of step lemmas for a symbolic epoch, derived by a script that is not in the repository. `Fixture/NStatus.lean` compares `fixtureN_all` and `fixtureN_bound` at `n = 4` with the four-epoch results. The step lemma files were produced mechanically; Lean checks every proof. |
 | `scripts/host_ast.py`, `scripts/host_table.py`, `scripts/host_lifecycle.py` | The translator from the Python syntax tree to `proofs/HostSource.lean`, the hand-written meanings of the leaves and the locked texts. |
-| `proofs/Python.lean`, `proofs/Python/`, `scripts/python_dump.py` | A Lean semantics of the Python subset; the syntax of the 81 translated functions as CPython parses it (written by the script and compared with the sources by the check, which also checks the profile of the stores and the two receipt states); a theorem against the translation for 80 of them and a composed one for `Controller.release`; composed theorems for the call trees of provisioning, construction and all eleven commands (those of `rotate`, `offer` and `release` in `proofs/Python/CommandTrees.lean`); bounds on the counters in every reached world; `python_every_history` over whole histories of eight commands; and the joined history of all eleven commands (`proofs/Python/Joined/`). `scripts/source_bindings.py` writes the table of calls from the parameter lists of the sources (`SourceBindings.lean`, `program_eq`), `SourceRun.lean` states the joined results for that table, `SourceContext.lean` treats the `with` protocol of `Core`, and `scripts/check_bindings.py` compares the signatures with those of the loaded modules. [SOUNDNESS §3.30](SOUNDNESS.md#330-the-python-controller-against-its-translation-the-call-tree-of-controllerstart), [§3.31](SOUNDNESS.md#331-the-python-controller-over-whole-histories). |
+| `proofs/Python.lean`, `proofs/Python/`, `scripts/python_dump.py` | A Lean semantics of the Python subset; the syntax of the 81 translated functions as CPython parses it (written by the script and compared with the sources by the check, which also checks the profile of the stores and the two receipt states); a theorem against the translation for 80 of them and a composed one for `Controller.release`; composed theorems for the call trees of provisioning, construction and all eleven commands (those of `rotate`, `offer` and `release` in `proofs/Python/CommandTrees.lean`); bounds on the counters in every reached world; `python_every_history` over whole histories of eight commands; and the joined history of all eleven commands (`proofs/Python/Joined/`). `scripts/source_bindings.py` writes the table of calls from the parameter lists of the sources (`SourceBindings.lean`, `program_eq`), `SourceRun.lean` states the joined results for that table, `SourceContext.lean` treats the `with` protocol of `Core`, `Supported.lean` states that, for a registry other than `None` and `1 ≤ label + sessions`, no run of a command after any history ends at a place that the semantics marks as outside the model (`bad`); what hand-written leaves do is not covered; and `scripts/check_bindings.py` compares the signatures with those of the loaded modules. [SOUNDNESS §3.30](SOUNDNESS.md#330-the-python-controller-against-its-translation-the-call-tree-of-controllerstart), [§3.31](SOUNDNESS.md#331-the-python-controller-over-whole-histories). |
+| `proofs/PyBC.lean`, `proofs/PyBC/`, `scripts/bytecode_dump.py` | A machine for the bytecode of CPython 3.13.14; the code objects of the 81 functions, of the 28 nested in them and of the wrapper of `_guard`, and the constants that they read, written by the script and compared with the interpreter by the check; a certificate checker, proved sound, by which each code object does what the parsed text does. |
+| `proofs/BCRun.lean`, `proofs/BCRun/` | The primitives of that machine, the runs of commands and histories, theorems about each captured function (`Raw/`), and the results over whole histories (`Final/`). [SOUNDNESS §3.32](SOUNDNESS.md#332-the-captured-bytecode-over-whole-histories). |
+| `docs/BYTECODE_ACCOUNT.md`, `scripts/bytecode_account.py` | How every function, nested code object, wrapper, primitive and SQL statement is accounted for, what is trusted about it, and how often the runs beside CPython have used it. The script writes the document and refuses a function or primitive without a row. |
+| `pilot/check_bytecode.py`, `pilot/bytecode_faults.py`, `pilot/ByteRun.lean`, `scripts/check_mutations.py` | The same commands on the controller in CPython and on its code objects in Lean, with and without failures and lost processes; control mutations that the runs or the proofs must notice. |
 | `pilot/HostRun.lean`, `pilot/check_host.py` | The translated controller executed with the profile-6 byte functions, beside the Python controller on the same scripts. |
 | `proofs/Attempt.lean` | The first attempts of a session against a plan of the game: the place and the name kept apart, the branch on a full set of frames computed from what the adversary reads, Bob's masks on both sides for the first attempts. |
 | `proofs/Stray.lean` | One window of the adversary's own frames before the first decision on the target attempt: the name of the first window from what the adversary reads, the game's own sending at the window's place or no step, Bob's masks on both sides, the stop of the game when the receiver accepts. |
@@ -265,7 +296,8 @@ Install Lean through [elan](https://github.com/leanprover/elan); `lean-toolchain
 `leanprover/lean4:v4.36.0`. Python 3.9 or later is needed for `check.sh`
 (run with 3.13), 3.8 or later for the bench alone; Node.js only for
 `pilot/test_interop.py`, which skips its cases without it and is not part of `check.sh`, and
-for the JavaScript part of `pilot/test_receiver.py`, which is skipped without it.
+for the JavaScript part of `pilot/test_receiver.py`, which is skipped without it. The last step of
+`check.sh` needs CPython 3.13.14 exactly, because the captured code objects belong to that version.
 
 ```sh
 lake build            # all modules, warnings as errors, then the axiom audit
@@ -283,7 +315,8 @@ main results of [sections 3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client
 the exported names); the comparison of the bytes
 generated by Lean with the stored vectors and with the Python code; the two-process scenarios;
 the reference receiver against the Python receiver on the same envelopes (decisions,
-confirmation frames, counter, names of masks and of partial sets; not the values of masks), followed by whole-batch API tests.
+confirmation frames, counter, names of masks and of partial sets; not the values of masks), followed by whole-batch API tests; and last the captured bytecode: its regeneration, the runs beside
+CPython 3.13.14, the account and the control mutations.
 To run the reference
 receiver alone: `lake env lean --run pilot/Receiver.lean CASES.json` (the input format is in
 the header of `pilot/Receiver.lean`).
@@ -291,8 +324,10 @@ the header of `pilot/Receiver.lean`).
 On hosts without Bash, run `python -B scripts/check.py` for the same build, axiom audit,
 independent checker, reference vectors and test suites.
 
-The check counts only with exit code 0. Exit code 2 means that `nanoda_bin` was not found: the
-independent re-check was skipped and the check is incomplete. The audit and
+The check counts only with exit code 0. Exit code 2 means that `nanoda_bin` or CPython 3.13.14 was not
+found: a step was skipped and the check is incomplete. A complete run from an empty copy takes between
+one and two hours on a desktop computer; one part of the independent
+re-check needs 8 GB of free memory. The audit and
 independent theorem counts are printed by the check. The bench includes 144 endpoint and
 vector tests, 62 two-process tests, 26 reference-receiver tests, 15 whole-batch tests,
 7 lifetime tests, 10 document and chain tests, 13 streaming tests, 11

@@ -124,6 +124,8 @@ instance : Round Answer := ⟨fun a => by
   rw [h,Round.round st]
   rfl⟩
 
+variable [Stop] in
+@[simp] theorem test_answer (a : Answer) : (enc a : Val).test = pure (enc a : Val).truthy := rfl
 @[simp] theorem truthy_answer (a : Answer) : (enc a : Val).truthy = true := rfl
 
 instance : Round (Loose Int) := ⟨fun a => by cases a <;> rfl⟩
@@ -146,9 +148,14 @@ instance : Round (Option (Bytes × Bytes)) := ⟨fun o => by
   | none => rfl
   | some p => obtain ⟨a,b⟩ := p; rfl⟩
 
+variable [Stop] in
+@[simp] theorem test_enc_opt_pair (o : Option (Bytes × Bytes)) :
+    (enc o : Val).test = pure (enc o : Val).truthy := by cases o <;> rfl
+
 @[simp] theorem truthy_enc_opt_pair (o : Option (Bytes × Bytes)) :
     (enc o : Val).truthy = o.isSome := by cases o <;> rfl
 
+variable [Stop] in
 @[simp] theorem cmp_is_none_spot (o : Option Spot) :
     cmpSem .is_ (enc o) .none = pure o.isNone := by cases o <;> rfl
 
@@ -159,6 +166,7 @@ theorem step_ret_congr {α : Type} (r : Ref) (X : M Out) (Y : M α) (f : α → 
   rw [h,step_map,Functor.map_map]
   rfl
 
+variable [Stop] in
 @[simp] theorem decMA_spot (s : Spot) : (decM (Val.obj (.spot s)) : M Spot) = pure s := rfl
 
 instance : Round (Loose Bool) := ⟨fun a => by cases a <;> rfl⟩
@@ -173,11 +181,18 @@ instance : Round (Loose Nat) := ⟨fun a => by
   | val n => simp [enc,encNat,Dec.dec]
   | other => rfl⟩
 
-/-- An optional number read as a number: `None` raises, as `need` does. -/
-@[simp] theorem decM_opt_nat (o : Option Nat) : (decM (enc o) : M Nat) = need o := by
+variable [Stop] in
+/-- An optional number read where the translation keeps a number: CPython would keep the `None`, so a
+`None` there is outside the model. `witness_isSome` proves that the claim of `Controller.__init__`
+returns a number. -/
+def knownM {α : Type} : Option α → M α
+  | some n => pure n
+  | none => bad
+variable [Stop] in
+@[simp] theorem decM_opt_nat (o : Option Nat) : (decM (enc o) : M Nat) = knownM o := by
   cases o with
   | none => rfl
-  | some n => simp [need]
+  | some n => simp [knownM]
 
 @[simp] theorem unit_map_const (m : M Unit) : (fun _ => ()) <$> m = m := by
   have : (fun _ : Unit => ()) = id := funext fun _ => rfl
@@ -248,6 +263,21 @@ theorem okAll_ite {α : Type} (c : Prop) [Decidable c] (a b : M α) (Q : α → 
   · simpa [hc] using ha
   · simpa [hc] using hb
 
+theorem okAll_connection {α : Type} (b : M α) (Q : α → Prop) (h : OkAll b Q) :
+    OkAll (connection b) Q := okAll_bind _ _ _ fun _ => h
+
+/-- A program followed by two continuations that agree on the values that it can return. -/
+theorem eqOn_bind_okAll {α β : Type} {P P' : World → Prop} {m : M α} {Q : α → Prop} {F G : α → M β}
+    (hm : OkAll m Q) (hw : OkInto P P' m) (h : ∀ a, Q a → EqOn P' (F a) (G a)) :
+    EqOn P (m >>= F) (m >>= G) := by
+  intro e w hP
+  rw [bind_run,bind_run]
+  rcases hr : m e w with ⟨r,e',w'⟩
+  cases r with
+  | ok a => exact h a (hm e w a e' w' hr) e' w' (hw e w a e' w' hP hr)
+  | raised => rfl
+  | died => rfl
+
 theorem okAll_transaction {α : Type} (p : Part) (b : M α) (Q : α → Prop) (h : OkAll b Q) :
     OkAll (transaction p b) Q := by
   intro e w a e' w' hr
@@ -266,6 +296,22 @@ theorem okAll_transaction {α : Type} (p : Part) (b : M α) (Q : α → Prop) (h
     exact hr.1 ▸ h e1 w x e2 w2 hb
   | raised => simp at hr
   | died => simp at hr
+
+/-- `site_ledger.witness` without `revoke` returns a value, never `None`: every path that returns ends
+with `return row[6]` (the first test, `if path is None: return`, is false for the registered
+controller). So `self._stamp = witness(...)` of `Controller.__init__` stores a text. -/
+theorem witness_isSome (pair epoch serial : Nat) (marks : Nat × Nat) (publish : Bool) (owner : Nat)
+    (claim : Bool) (expected : List Nat) (successor : Nat) (names : List Nat) (label : Option Nat) :
+    OkAll (witness pair epoch serial marks publish false owner claim expected successor names label)
+      (fun o => o.isSome = true) := by
+  unfold witness
+  refine okAll_connection _ _ (okAll_transaction _ _ _ (okAll_bind _ _ _ fun row => ?_))
+  cases row with
+  | none => exact okAll_raise _
+  | some row =>
+    simp only [Bool.false_eq_true,↓reduceIte]
+    exact okAll_ite _ _ _ _ (okAll_raise _) (okAll_ite _ _ _ _ (okAll_raise _)
+      (okAll_bind _ _ _ fun _ => okAll_bind _ _ _ fun _ => okAll_pure _ _ rfl))
 
 /-- A catching `try` followed by a continuation, against the translation's `attempt` followed
 by one: they agree when the body is the translation's up to its value (`hA`), every value of the
@@ -289,13 +335,14 @@ theorem catchRaised_bind {α β : Type} (X H : M α) (A : M Unit) (K : α → M 
     exact h2
   | died => rfl
 
+variable [Stop] in
 /-- Why the dump reads `status()[key]` with `statusKey` and does not decode the dict: Python's
 status dict of a Bob handle has `None` under `remaining_starts` and `remaining_answers` (`core.py`
 builds it so; see `encBob` in `Python.StatusBob`), and reading it with `decM : Status`, which needs
-numbers there, raises where Python reads the state. -/
+numbers there, is outside the model where Python reads the state. -/
 theorem decM_status_none_fields (s : Status) :
     (decM (Val.tuple [enc s.state, enc s.outstanding, .none, .none, enc s.prefixFailed]) :
-      M Status) = raise := by
+      M Status) = bad := by
   have h : (Dec.dec (Val.tuple [enc s.state, enc s.outstanding, .none, .none,
       enc s.prefixFailed]) : Option Status) =
       ((Dec.dec (enc s.state) : Option Word).bind fun a =>

@@ -4,6 +4,7 @@ set_option autoImplicit false
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 open Py Py.Program
 namespace Py.Joined
+variable [Stop]
 
 
 open Execution Host.Dispatch Host.HashBridge Counting
@@ -35,6 +36,7 @@ noncomputable def score (n : Nat) (test : Log → Bool) :=
     mass (tapes 6 0 n) fun cs =>
       flag (test (network depth v root registry (withSeed a.b key) a.d (supply a.order cs)))
 
+omit [Stop] in
 /-- The boot record of the fixed client satisfies `1 ≤ label + sessions` for every seed. -/
 theorem positive (n : Nat) (key : Bytes) :
     1 ≤ (withSeed (Fixture.systemN n).b key).label +

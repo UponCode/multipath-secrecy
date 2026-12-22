@@ -5,7 +5,7 @@ set_option autoImplicit false
 argument normalization. Host effects and parsing are outside these equalities. -/
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host.Py.SourceBindings
 open Program
-variable (C : Crypto) (m : Methods) (g : Gens) (vs : List Val)
+variable [Stop] (C : Crypto) (m : Methods) (g : Gens) (vs : List Val)
 
 theorem bind_wireId :
     progTree C m g "wireId" vs =
@@ -730,8 +730,8 @@ def dispatch (crypto : Crypto) (m : Methods) (g : Gens) (f : String) (vs : List 
   else if f = "core.RoundFrames" then
     match vs with
     | [.bytes [], r] => pure r
-    | _ => raise
-  else raise
+    | _ => bad
+  else bad
 
 set_option maxRecDepth 4096 in
 theorem dispatch_eq : dispatch C = progTree C := by
@@ -743,11 +743,11 @@ def generators (crypto : Crypto) (m : Methods) (g : Gens) (f : String) (vs : Lis
     (act : M Out) : M Out :=
   if f = "oem_pilot.Endpoint._step" then
     genRun m g ["self"] (Endpoint_stepAst crypto) vs act
-  else raise
+  else bad
 
-/-- Positional calls after binding. The depth-zero case raises. -/
+/-- Positional calls after binding. The depth-zero case is outside the model. -/
 def sourceProgram (crypto : Crypto) : Nat → Methods × Gens
-  | 0 => (fun _ _ => raise, fun _ _ _ => raise)
+  | 0 => (fun _ _ => bad, fun _ _ _ => bad)
   | k+1 =>
     let p := sourceProgram crypto k
     (dispatch crypto p.1 p.2, generators crypto p.1 p.2)

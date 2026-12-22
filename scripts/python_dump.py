@@ -69,6 +69,8 @@ COV_LOCAL_TYPES.update({("Endpoint.handOver", "rows"): "List (Nat × Bytes)",
                         ("Endpoint.takeOver", "block"): "Nat", ("Endpoint.takeOver", "payload"): "Bytes",
                         ("Endpoint.takeOver", "chunk"): "Bytes", ("Endpoint.takeOver", "expected"): "Bytes",
                         ("Endpoint.takeOver", "text"): "Bytes", ("Endpoint.takeOver", "receipt"): "Bytes",
+                        ("Endpoint.takeOver", "head"): "Nat", ("Endpoint.takeOver", "fields"): "Bytes",
+                        ("Endpoint.takeOver", "other"): "Role",
                         ("Endpoint.takeOver", "chunks"): "List (Option Bytes)"})
 # Types of locals in the other functions, from the translation in `proofs/HostSource.lean`.
 COV_LOCAL_TYPES.update({
@@ -102,6 +104,8 @@ COV_HINTS[("Controller.release", "x", "names")] = "List Nat"
 COV_HINTS[("Controller.matches", "x", "batch.keys")] = "List Bytes"
 COV_HINTS[("provision", "x", "tuple(opening) + (RECEIPT_ATTEMPTS,)")] = "Opening"
 COV_HINTS[("Endpoint.takeOver", "x", "CONTROL_PREFIX")] = "Bytes"
+for _x in ("fields[2:10]", "fields[10:18]"):
+    COV_HINTS[("Endpoint.takeOver", "x", _x)] = "Bytes"
 HINTS.update(COV_HINTS)
 # The owner of a pair in the site ledger is an `OwnerId` (`Python.Rows`): the number 0 of the
 # translation is Python's `None` (the default `owner=None`, `NULL` in the ledger), any other
@@ -212,7 +216,8 @@ OPAQUE.update({
         "(.const (.obj .other))", "staged(new_anchor) is the placeholder of a path, not None")})
 # Module constants that the dump reads from the source: `NAME = <integer or bytes>`, assigned once
 # at the top level of the module of the function (`Dumper.constant`).
-MODULE_CONSTANTS = {"provision": {"RECEIPT_ATTEMPTS"}, "Endpoint.takeOver": {"CONTROL_PREFIX"}}
+MODULE_CONSTANTS = {"provision": {"RECEIPT_ATTEMPTS"}, "Endpoint.takeOver": {
+    "CONTROL_PREFIX", "CONTROL_VERSION", "PURPOSE_TICKET"}}
 # Nested functions that are inlined at `return f(...)` (`Dumper.inline`): the statements of the body
 # take the place of the call, as in the translation.
 INLINED = {("Endpoint.takeOver", "refused")}
@@ -318,6 +323,19 @@ DUMP_LEAVES = {
          "New.insert path fun s => {{s with dev := {{s.dev with opening := some {x}}}}}", "m"),
         ("write_durably(anchor, _anchor_text(_i, 0))", "New.anchor path {i}", "m")],
     "Endpoint.takeOver": [
+        # The operands of the test of the ticket text, which is dumped as Python (`DUMP_PY`).
+        ("text[head]", "byteAt text head", "m"), ("text[head + 1]", "byteAt text (head+1)", "m"),
+        ("fields[0]", "byteAt fields 0", "m"), ("fields[1]", "byteAt fields 1", "m"),
+        ("fields[18]", "byteAt fields 18", "m"),
+        ("ROLLOVER_CODES[self.profile.name]", "6", "p"), ("ROLE_CODES[other]", "roleCode other", "p"),
+        ("_x != self.session",
+         "(do let old ← attr self Handle.label; pure (decide ({x} ≠ long old)))", "m"),
+        ("_x != label", "decide ({x} ≠ long label)", "p"),
+        ("any(self._sends(n) for n in names)",
+         "(do let me ← attr self Handle.role; pure (names.any fun _ => decide (me = .alice)))", "m"),
+        ("any(fields[19 + 4 * count:])",
+         "(fields.drop (19+4*count)).any fun b => decide (b ≠ 0)", "p"),
+        ("names != sorted(set(names))", "!decide (names.Pairwise (· < ·))", "p"),
         ('self._ticket(_x, [8, 9, 10], 11, chunk, issuer="alice")',
          "(do let k ← attr self Handle.dataKey; let old ← attr self Handle.label; "
          "pure (C.ticket .alice k old {x} [8,9,10] 11 chunk))", "m"),
@@ -336,7 +354,7 @@ LEAF_NOTES = {
         "SQLite stores the integer, which is -1 on a row with no check left; the model stores 0. Both"
         " are at most 0, and the row is deleted before the transaction ends"}
 # A local that a test has narrowed: after the statement `if T: return ...` whose first line is
-# listed, the local is read with the type given here (a value of another type would raise; none
+# listed, the local is read with the type given here (a value of another type is outside the model; none
 # passes the test). `Controller._matches` returns `False` for `None`.
 NARROWED = {("Controller.matches",
              "if type(batch) is not LocalBatch or type(batch.request) is not LocalRequest:"): ("batch", "Batch")}
@@ -377,6 +395,13 @@ DUMP_PY = {"Endpoint.handOver": _LEAVE + [
                "for index in range(count)]\n"
                'identifiers = ["%s-%08x" % (self.session.hex(), name) for name in names]\n'
                "label = self._successor(identifiers)",
+               "text[:head] != CONTROL_PREFIX or text[head] != CONTROL_VERSION "
+               "or text[head + 1] != PURPOSE_TICKET "
+               "or fields[0] != ROLLOVER_CODES[self.profile.name] "
+               "or fields[1] != ROLE_CODES[other] or fields[2:10] != self.session "
+               "or fields[10:18] != label or fields[18] != count "
+               "or any(fields[19 + 4 * count:]) "
+               "or names != sorted(set(names)) or any(self._sends(n) for n in names)",
                "refused(_r)", "refused(_r, True)", "refused(_r, final=True)"],
            "Endpoint.newStore": [
                "provision(staged(new_store), self.role, seed, self.direction, self.profile, label, "
@@ -397,13 +422,22 @@ DUMP_PY = {"Endpoint.handOver": _LEAVE + [
            "Controller.release": ["not self._agree(issued, fetched)"]}
 # The dicts that calls of dumped functions return, read by a constant key `call(...)[key]`: the
 # Lean type of the value of the call and the keys it represents. A handoff result (`_result` of
-# `Endpoint`) is an `Answer`, the tuple of its kept keys `state` and `document`; `None` does not
-# decode, and its subscript raises, as in CPython. The dict that `open_with_receipt` returns, and
+# `Endpoint`) is an `Answer`, the tuple of its kept keys `state` and `document`; on `None` its
+# subscript raises, as in CPython (`someM`). The dict that `open_with_receipt` returns, and
 # so the value of `Core.activate`, is represented by its state (`Word`): its key `state` is the
 # value itself.
 DICT_RESULTS = {"Core.offerRotation": ("Answer", ("state", "document")),
                 "Core.takeRotation": ("Answer", ("state", "document")),
                 "Core.activate": ("Word", ("state",))}
+
+# Locals that hold `None` or an object at a leaf whose Python subscripts them, reads an attribute of
+# them or unpacks them: on `None` CPython raises there (`TypeError`, `AttributeError`), and the leaf
+# reads the local with `someM` (`Python.Enc`), which raises on `None`. A leaf whose Python does no
+# such operation on the local keeps `decM`, for which `None` is outside the model. Each use is named
+# in the notes. That `None` arrives nowhere else is not assumed: a proof of `Python/Methods` fails
+# where it does.
+NONE_RAISES = {("Controller.rotate", "taken"), ("Endpoint.finish", "record"),
+               ("Controller.agree", "fetched")}
 
 # The call tree of `Controller.start` (section 3.30 of SOUNDNESS.md).
 START_TREE = ["wireId", "children", "fromRaw", "Endpoint.kept", "Endpoint.live", "Endpoint.anchored",
@@ -545,7 +579,25 @@ class Dumper:
         else:
             t = self.cov_rebound_type(self.pyname(p) or p) or self.types.get(p) or LOCAL_TYPES.get(
                 (self.spec.lean, self.pyname(p) or p))
-        return "let %s ← (decM %s : M (%s)); " % (p, p, t) if t else "let %s ← decM %s; " % (p, p)
+        read = "decM"
+        if (self.spec.lean, x) in NONE_RAISES and self.takes_apart(x):
+            read = "someM"
+            self.notes.add("`%s` is read by `someM`: on `None` Python raises" % x)
+        return "let %s ← (%s %s : M (%s)); " % (p, read, p, t) if t else "let %s ← %s %s; " % (
+            p, read, p)
+
+    def takes_apart(self, x):
+        """The Python of the leaf being written subscripts the local `x`, reads an attribute of it
+        or unpacks it."""
+        for root in getattr(self, "leaf_nodes", []):
+            for n in ast.walk(root):
+                if isinstance(n, (ast.Subscript, ast.Attribute)) and isinstance(
+                        n.value, ast.Name) and n.value.id == x:
+                    return True
+                if isinstance(n, ast.Assign) and isinstance(n.value, ast.Name) and (
+                        n.value.id == x) and isinstance(n.targets[0], (ast.Tuple, ast.List)):
+                    return True
+        return False
 
     def cov_rebound_type(self, x):
         """COV: a parameter that a statement leaf has bound again holds the leaf's value, whose
@@ -560,11 +612,12 @@ class Dumper:
         if owner:
             self.notes.add("`%s` is written as an `OwnerId`: the owner 0 is `None`" % ast.unparse(node))
         if kind == "p" and len(names) == 1 and text.strip() == "{%s}" % names[0]:
-            return "(.leaf (fun vs => match vs with | [v] => pure v | _ => raise) [%s])" % self.ex(holes[names[0]])
+            return "(.leaf (fun vs => match vs with | [v] => pure v | _ => bad) [%s])" % self.ex(holes[names[0]])
         if kind == "p" and not names and text.strip() in self.locals:
             return "(.name %s)" % q(text.strip())
         free, _ = self.analyze(fill(text, names), set("h_" + k for k in names))
         args = [self.ex(holes[k]) for k in names] + ["(.name %s)" % q(self.pyname(x)) for x in free]
+        self.leaf_nodes = [] if node is None else [node]  # `ex` above has written other leaves
         params = ["h_" + k for k in names] + free
         body = fill(text, names)
         pat = "[" + ", ".join(params) + "]"
@@ -580,7 +633,7 @@ class Dumper:
         else:
             run = ("let r ← (%s); pure (enc (OwnerId.of r))" if owner else
                    "let r ← (%s); pure (enc r)") % body
-        fun = "(fun vs => match vs with | %s => do %s%s | _ => raise)" % (pat, dec, run)
+        fun = "(fun vs => match vs with | %s => do %s%s | _ => bad)" % (pat, dec, run)
         return "(.leaf %s [%s])" % (fun, ", ".join(args))
 
     def note_unused(self, entry, env, text):
@@ -677,8 +730,9 @@ class Dumper:
         PROP_LEAVES[:] = props
 
     def cov_dead(self, what, run, why, empty, text):
-        """COV: an unreachable part is dumped if it can be; otherwise `text` (`raise`, or
-        nothing at the end of a block) is put in its place, which the notes name."""
+        """COV: an unreachable part is dumped if it can be; otherwise `bad`, the outcome of what
+        the model does not have, is put in its place, which the notes name. The notes say "never
+        run"; the theorems of `Python/Methods` check it, since they hold for no value of `bad`."""
         snap = self.cov_snap()
         try:
             return run()
@@ -789,7 +843,7 @@ class Dumper:
             self.notes.add("`%s` is the handle `self` of the Core, on which `Endpoint.__init__` runs"
                            " (the class `_Store` inherits it)" % self.cov_text(n))
         self.calls.add(init)
-        return "(.leaf (fun vs => match vs with | [o, _] => pure o | _ => raise) [%s, (.call %s [%s])])" % (
+        return "(.leaf (fun vs => match vs with | [o, _] => pure o | _ => bad) [%s, (.call %s [%s])])" % (
             obj, q(init), ", ".join(self.bind(n, init, [obj])))
 
     def files_local(self, name):
@@ -813,7 +867,7 @@ class Dumper:
         `depth`, `Ref.mk role depth`. The root is evaluated and not read."""
         self.notes.add("`%s` is the handle `Ref.mk role depth` of its files" % self.cov_text(n))
         return ("(.leaf (fun vs => match vs with | [_, d, r] => do let d ← (decM d : M Nat); "
-                "let r ← (decM r : M Role); pure (enc (Ref.mk r d)) | _ => raise) [%s])"
+                "let r ← (decM r : M Role); pure (enc (Ref.mk r d)) | _ => bad) [%s])"
                 % ", ".join(self.ex(a) for a in n.args))
 
     def bind(self, n, lean, recv=None):
@@ -897,6 +951,13 @@ class Dumper:
                ast.NotEq: "ne", ast.Is: "is_", ast.IsNot: "isNot"}
         if any(type(o) not in ops for o in n.ops):
             raise Unsupported("comparison operator outside the subset: `%s`" % ast.unparse(n)[:80])
+        for x in [n.left] + n.comparators:
+            # A caller's argument of an unexpected type is the placeholder `.obj .other`, for which
+            # `is None` is false: it stands for a caller's `None` as well, so that test is refused.
+            if (any(isinstance(o, (ast.Is, ast.IsNot)) for o in n.ops) and isinstance(x, ast.Name)
+                    and "Loose" in self.types.get(x.id, "") and not self.cov_rebound_type(x.id)):
+                raise Unsupported("`is` on the caller's argument `%s`, which may have any type: `%s`"
+                                  % (x.id, ast.unparse(n)[:60]))
         return "(.cmp %s [%s] [%s])" % (self.ex(n.left), ", ".join("." + ops[type(o)] for o in n.ops),
                                         ", ".join(self.ex(c) for c in n.comparators))
 
@@ -925,7 +986,7 @@ class Dumper:
             raise Unsupported("a key of the status dict that the translation does not keep: %r" % key)
         self.notes.add("`%s` reads the component %r of the tuple that represents the status dict"
                        % (self.cov_text(n), key))
-        return "(.leaf (fun vs => match vs with | [v] => statusKey %s v | _ => raise) [%s])" % (
+        return "(.leaf (fun vs => match vs with | [v] => statusKey %s v | _ => bad) [%s])" % (
             q(key), self.call_of(n.value, None, None))
 
     def constant(self, name):
@@ -933,6 +994,14 @@ class Dumper:
         tree = ast.parse(open(os.path.join(REPO, self.spec.path), encoding="utf-8").read())
         found = [st.value for st in tree.body if isinstance(st, ast.Assign) and any(
             isinstance(t, ast.Name) and t.id == name for t in st.targets)]
+        for st in tree.body:  # `A, B = 1, 2`
+            if isinstance(st, ast.Assign):
+                for t in st.targets:
+                    if isinstance(t, ast.Tuple) and any(
+                            isinstance(x, ast.Name) and x.id == name for x in t.elts):
+                        same = (isinstance(st.value, ast.Tuple) and len(st.value.elts) == len(t.elts)
+                                and all(isinstance(x, ast.Name) for x in t.elts))
+                        found += [v for x, v in zip(t.elts, st.value.elts) if x.id == name] if same else [None]
         if len(found) != 1 or not isinstance(found[0], ast.Constant) or type(
                 found[0].value) not in (int, bytes):
             raise Unsupported("`%s` is not one constant of its module" % name)
@@ -962,12 +1031,12 @@ class Dumper:
         if ty == "Word":
             self.notes.add("`%s` is the value of the call: the dict that `%s` returns is"
                            " represented by its state (`Word`)" % (self.cov_text(n), lean))
-            return "(.leaf (fun vs => match vs with | [v] => pure v | _ => raise) [%s])" % call
+            return "(.leaf (fun vs => match vs with | [v] => pure v | _ => bad) [%s])" % call
         self.notes.add("`%s` reads the key %r of the dict that `%s` returns, decoded as `%s` (the"
                        " tuple of its kept keys %s); on `None` it raises" % (
                            self.cov_text(n), key, lean, ty, " and ".join("`%s`" % k for k in keys)))
-        return ("(.leaf (fun vs => match vs with | [h_r] => do let h_r ← (decM h_r : M (%s)); "
-                "pure (enc (h_r.%s)) | _ => raise) [%s])" % (ty, key, call))
+        return ("(.leaf (fun vs => match vs with | [h_r] => do let h_r ← (someM h_r : M (%s)); "
+                "pure (enc (h_r.%s)) | _ => bad) [%s])" % (ty, key, call))
 
     def ex(self, n, entry=True):
         # `ep.start(name).routes`: the call runs as Python; RoundFrames(b"", routes) is
@@ -982,7 +1051,7 @@ class Dumper:
             c = "(.call \"Endpoint.start\" [%s])" % ", ".join(
                 self.bind(n.value, "Endpoint.start"))
             return ("(.leaf (fun vs => match vs with | [.none] => raise | [v] => pure v"
-                    " | _ => raise) [%s])" % c)
+                    " | _ => bad) [%s])" % c)
         key = (self.spec.lean, ast.unparse(n))
         if key in OPAQUE:
             self.opaque = getattr(self, "opaque", []) + [OPAQUE[key][1]]
@@ -1000,7 +1069,7 @@ class Dumper:
             dec = "".join("let %s ← (decM %s : M (%s)); " % (x, x, ty) for x, _, ty in parts)
             self.notes.add("`%s` is the leaf `%s` over the values of %s" % (
                 self.cov_text(n), body, " and ".join("`%s`" % t for _, t, _ in parts)))
-            return "(.leaf (fun vs => match vs with | [%s] => do %spure (enc (%s)) | _ => raise) [%s])" % (
+            return "(.leaf (fun vs => match vs with | [%s] => do %spure (enc (%s)) | _ => bad) [%s])" % (
                 ", ".join(x for x, _, _ in parts), dec, body, ", ".join(args))
         c = self.ctor(n)
         if c:
@@ -1040,8 +1109,6 @@ class Dumper:
             self.own_note(entry, ast.unparse(n))
             if (self.spec.lean, entry[0]) in LEAF_NOTES and entry[0] in self.own:
                 self.notes.add(LEAF_NOTES[self.spec.lean, entry[0]])
-            if entry[1].strip() == "choice":
-                self.notes.add("`%s` is a choice of the environment (`choice`)" % self.cov_text(n))
             if entry[0] in FIXED_TEXTS:
                 self.notes.add("the profile fact `%s` is `%s`" % (entry[0], entry[1]))
             if entry[0] in REPRESENTATIONS:
@@ -1064,7 +1131,7 @@ class Dumper:
             # `x[i]` on a tuple or a list, with a constant index (`itemAt`).
             self.notes.add("`%s` is `itemAt %d`: the element of a tuple or a list" % (
                 self.cov_text(n), n.slice.value))
-            return "(.leaf (fun vs => match vs with | [v] => itemAt %d v | _ => raise) [%s])" % (
+            return "(.leaf (fun vs => match vs with | [v] => itemAt %d v | _ => bad) [%s])" % (
                 n.slice.value, self.ex(n.value))
         if isinstance(n, ast.Name) and n.id in MODULE_CONSTANTS.get(self.spec.lean, ()) and (
                 n.id not in self.locals):
@@ -1100,8 +1167,8 @@ class Dumper:
                         dead = self.cov_text(v)
                 else:
                     parts.append(self.cov_dead("the operand `%s`" % self.cov_text(v), lambda v=v: self.ex(v),
-                                               "`%s`" % dead, "(.leaf (fun _ => raise) [])",
-                                               "`raise` in its place"))
+                                               "`%s`" % dead, "(.leaf (fun _ => bad) [])",
+                                               "`bad` in its place"))
             return "(.%s [%s])" % (k, ", ".join(parts))
         if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.Not):
             return "(.not_ %s)" % self.ex(n.operand)
@@ -1129,7 +1196,7 @@ class Dumper:
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(
                 n.func.value, ast.Name) and n.func.value.id == "self" and not n.keywords:
             self.notes.add("`%s` calls a method that is not translated: it has no entry in the"
-                           " program, and the call raises there" % self.cov_text(n))
+                           " program, and the call is outside the model there" % self.cov_text(n))
             return "(.call %s [%s])" % (q(self.method(n.func.attr)), ", ".join(
                 ["(.name \"self\")"] + [self.ex(a) for a in n.args]))
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and not n.keywords:
@@ -1148,7 +1215,7 @@ class Dumper:
             if not dead:
                 return self.ex(b)
             return self.cov_dead("the expression `%s`" % self.cov_text(b), lambda: self.ex(b), why,
-                                 "(.leaf (fun _ => raise) [])", "`raise` in its place")
+                                 "(.leaf (fun _ => bad) [])", "`bad` in its place")
         return "(.ifexp %s %s %s)" % (self.ex(n.test), part(n.body, c is False), part(n.orelse, c is True))
 
     def module_names(self):
@@ -1264,8 +1331,8 @@ class Dumper:
                 # never run. It is dumped if it can be, else left out (the block ends there).
                 rest = body[i:]
                 out += self.cov_dead("the statements after `%s`" % self.cov_text(s),
-                                     lambda: self.items(rest), "`%s`" % self.cov_text(s.test), [],
-                                     "left out")
+                                     lambda: self.items(rest), "`%s`" % self.cov_text(s.test),
+                                     ["(.expr (.leaf (fun _ => bad) []))"], "`bad` in their place")
                 break
         return out
 
@@ -1285,6 +1352,7 @@ class Dumper:
                         self.unset = getattr(self, "unset", []) + [n.id]
         params = ["h_" + k for k in names] + free
         args = [self.ex(holes[k]) for k in names] + ["(.name %s)" % q(self.pyname(x)) for x in free]
+        self.leaf_nodes = stmts
         dec = "".join(self.decode("h_" + k, (k, holes[k])) for k in names) + "".join(
             self.decode(x) for x in free)
         lines = [cov_line(x) for x in text.split("\n") if x]
@@ -1310,7 +1378,7 @@ class Dumper:
             # returns it as a Python value by `enc` (a raise inside the text is a raise).
             self.notes.add("`%s` returns `enc` of the value of `%s`" % (
                 " ".join(ast.unparse(stmts[0]).split())[:60], "; ".join(lines)[:100]))
-            fun = "(fun vs => match vs with | [%s] => do %slet r ← (do %s); pure (enc r) | _ => raise)" % (
+            fun = "(fun vs => match vs with | [%s] => do %slet r ← (do %s); pure (enc r) | _ => bad)" % (
                 ", ".join(params), dec, "; ".join(lines))
             return "(.ret (.leaf %s [%s]))" % (fun, ", ".join(args))
         body = "; ".join(lines)
@@ -1318,7 +1386,7 @@ class Dumper:
         if renamed:
             writes, outs = [renamed[1]], [q(renamed[0])]
         res = "[" + ", ".join("enc %s" % w for w in writes) + "]"
-        fun = "(fun vs => match vs with | [%s] => do %s%s; pure %s | _ => raise)" % (
+        fun = "(fun vs => match vs with | [%s] => do %s%s; pure %s | _ => bad)" % (
             ", ".join(params), dec, body, res)
         if not hasattr(self, "leaf_unset"):
             self.leaf_unset = {}
@@ -1487,7 +1555,7 @@ class Dumper:
             idx = {k: i for i, (k, _) in enumerate(kept)}
             ps = ["f%d" % i for i in range(len(kept))]
             tup = ", ".join(ps[idx[k]] for k in fields)
-            fun = "(fun vs => match vs with | [%s] => pure (.tuple [%s]) | _ => raise)" % (
+            fun = "(fun vs => match vs with | [%s] => pure (.tuple [%s]) | _ => bad)" % (
                 ", ".join(ps), tup)
             def value(v):
                 # A conditional value is dumped as Python's conditional expression: a table
@@ -1553,7 +1621,7 @@ class Dumper:
                 if not dead or not b:
                     return self.block(b)
                 return self.cov_dead("the branch `%s`" % self.cov_text(b[0]), lambda: self.block(b), why,
-                                     "[.raise_]", "`raise` in its place")
+                                     "[(.expr (.leaf (fun _ => bad) []))]", "`bad` in its place")
             return ["(.if_ %s %s %s)" % (self.ex(s.test), part(s.body, c is False), part(s.orelse, c is True))]
         if isinstance(s, ast.Try) and (s.orelse or s.finalbody) and self.cov_noop(s.orelse) and self.cov_noop(
                 s.finalbody) and not (s.finalbody and s.handlers):
@@ -1598,7 +1666,7 @@ class Dumper:
                                " it (`coreBlock`)" % (self.cov_text(s.items[0].context_expr), name))
                 return ["(.assign [%s] %s)" % (q(name), c),
                         "(.withLeaf [(.name %s)] (fun vs m => match vs with | [r] => do let r ← "
-                        "(decM r : M Ref); coreBlock r m | _ => raise) %s)" % (q(name), self.block(s.body))]
+                        "(decM r : M Ref); coreBlock r m | _ => bad) %s)" % (q(name), self.block(s.body))]
             inner = ast.With([ast.withitem(s.items[0].context_expr, None)], s.body)
             # COV: `with Core(...) as a`: the leaves of the body read the handle. `withCore r
             # body` runs `body r` (host_lifecycle AFTER["Core.open"]), so `a` is the Ref `r`.
@@ -1633,7 +1701,7 @@ class Dumper:
             free, _ = self.analyze(text, set("h_" + k for k in names))
             dec = "".join(self.decode("h_" + k, (k, holes[k])) for k in names) + "".join(
                 self.decode(x) for x in free)
-            wrap = "(fun vs m => match vs with | [%s] => do %s%s m | _ => raise)" % (
+            wrap = "(fun vs m => match vs with | [%s] => do %s%s m | _ => bad)" % (
                 ", ".join(["h_" + k for k in names] + free), dec, text)
             return ["(.withLeaf [%s] %s %s)" % (", ".join([self.ex(holes[k]) for k in names] + [
                 "(.name %s)" % q(self.pyname(x)) for x in free]), wrap, self.block(s.body))]
@@ -1682,14 +1750,14 @@ def one(name, spec):
         note += " Model facts: %s." % "; ".join(sorted(set(d.opaque)))
     if getattr(d, "unset", None):
         # COV: a name that the dump reads somewhere keeps, after the leaf that does not
-        # compute it, its value from before (a read of an unset local raises).
+        # compute it, its value from before (a read of an unset local is outside the model, `lookupM`).
         read = [x for x in d.unset if '(.name %s)' % q(x) in body]
         rest = [x for x in d.unset if x not in read]
         if rest:
             note += " Assigned but not computed (read only by dropped keys): %s." % ", ".join(rest)
         if read:
             note += (" Assigned in Python but not by the leaf, and read by the dump, which sees the"
-                     " value from before that statement (unset: the read raises): %s." % "; ".join(
+                     " value from before that statement (unset: the read is outside the model): %s." % "; ".join(
                          "`%s` in `%s`" % (x, d.leaf_unset.get(x, "?")) for x in dict.fromkeys(read)))
     if getattr(d, "skipped", None):
         note += " Skipped as in the translation: %s." % "; ".join(d.skipped)
@@ -1775,7 +1843,7 @@ def dump():
         head += ["", "Left out, with the reason:"]
         head += ["* `%s`: %s" % (n, r.replace("-/", "- /")) for n, r in left]
     head += ["-/", "", "namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host",
-             "namespace Py", ""]
+             "namespace Py", "variable [Stop]", ""]
     out = head[:]
     for name, doc, text in defs:
         out += [doc, text]
@@ -1800,7 +1868,9 @@ def regressions():
     `Dumper.catching` and `Dumper.raise_operands` on small functions: what they accept and
     refuse. Then the leaf `issued.request` of `DUMP_LEAVES`: accepted in `Controller.release`,
     refused for another text and in another function. Last, the calls of `Controller.rotate` that
-    `DUMP_PY` dumps as Python, with `*left` of a `_files` local and a key of the returned dict."""
+    `DUMP_PY` dumps as Python, with `*left` of a `_files` local and a key of the returned dict; and
+    `LEAF_CASES`, among them the reading of `None` and the parts that are never run. `verify` also
+    checks that no leaf of the dump raises for a value it does not have (`fallbacks`)."""
     compiled()
     spec = next(x for x in T.FUNCTIONS if x.lean == "Core.start")
     d = Dumper(spec, source(spec))
@@ -1937,7 +2007,25 @@ LEAF_CASES = [
     ("Controller.matches", "request != LocalRequest(self._label, self._depth, names)",
      "!decide (request.label = l ∧ request.generation = d ∧ request.names = names)"),
     ("Controller.matches", "request != LocalRequest(self._label, names, self._depth)",
-     '(.call "controller.LocalRequest" '),  # no such entry in the program: the call raises
+     '(.call "controller.LocalRequest" '),  # no such entry in the program: outside the model
+    # `None` at a subscript, an attribute read or an unpacking raises (`NONE_RAISES`, `dict_key`); at
+    # another use, or for a local that is not listed, it is outside the model (`decM`).
+    ("Controller.rotate", 'taken["state"]', "(someM h_r : M (Answer))"),
+    ("Controller.offer", 'record["state"]', "(decM h_r : M (Answer))"),
+    ("Controller.rotate", 'a.offer_rotation(*left)["state"]', "(someM h_r : M (Answer))"),
+    ("Endpoint.finish", 'record["role"] == "issuer"', "(someM record : M (Handover))"),
+    ("Controller.agree", "fetched.identifiers == issued.identifiers",
+     "let fetched ← (someM fetched : M (Batch)); let issued ← (decM issued : M (Batch))"),
+    # `is None` on a caller's argument of any type is refused; on another local it is Python.
+    ("Controller.rotate", "ticket is None", None),
+    ("Controller.finish", "ack is not None", None),
+    ("Endpoint.takeMask", "row is not None", '(.cmp (.name "row") [.isNot] [(.const .none)])'),
+    # A part that a constant test never runs and that has no dump is `bad`, not an exception.
+    ("Core.start", "if False: lambda: 0", "[(.expr (.leaf (fun _ => bad) []))]"),
+    ("Core.start", "if True: pass\nelse: lambda: 0", "[(.expr (.leaf (fun _ => bad) []))]"),
+    ("Core.start", "0 if True else (lambda: 0)", "(.leaf (fun _ => bad) [])"),
+    ("Core.start", "True or (lambda: 0)", "(.leaf (fun _ => bad) [])"),
+    ("Core.start", "if True: return 1\nx = lambda: 0", "(.expr (.leaf (fun _ => bad) []))"),
     ("Controller.matches", "if type(batch) is not LocalBatch or type(batch.request) is not LocalRequest:"
                            "\n    return False\nreturn batch.keys", "(decM batch : M (Batch))"),
     ("Controller.matches", "if type(batch) is not LocalBatch or type(batch.request) is not LocalRequest:"
@@ -1972,7 +2060,18 @@ LEAF_CASES = [
     ("Endpoint.takeOver", "xor_bytes(cipher, chunk[:block])", "xorBytes h_x h_y"),
     ("Endpoint.takeOver", "xor_bytes(cipher)", '(.call "oem_pilot.xor_bytes" '),
     ("Endpoint.takeOver", "len(CONTROL_PREFIX)", "(.const (.bytes [73, 67, 45, 67, 84, 76]))"),
-    ("Endpoint.takeOver", "len(CONTROL_VERSION)", '(.name "CONTROL_VERSION")'),  # unset: raises
+    ("Endpoint.takeOver", "len(CONTROL_SUFFIX)", '(.name "CONTROL_SUFFIX")'),  # unset: a read of it raises
+    ("Endpoint.takeOver", "text[head + 1] != PURPOSE_TICKET", "(.const (enc (5 : Nat)))"),
+    ("Endpoint.takeOver", "text[head + 1] != PURPOSE_RECEIPT", '(.name "PURPOSE_RECEIPT")'),
+    ("Endpoint.takeOver", "text[head] != CONTROL_VERSION", "byteAt text head"),
+    ("Endpoint.takeOver", "fields[1] != ROLE_CODES[other]", "roleCode other"),
+    ("Endpoint.takeOver", "fields[1] != ROLE_CODES[self.role]", None),
+    ("Endpoint.takeOver", "fields[2:10] != self.session", "long old"),
+    ("Endpoint.takeOver", "fields[10:18] != label", "long label"),
+    ("Endpoint.takeOver", "any(fields[19 + 4 * count:])", "decide (b ≠ 0)"),
+    ("Endpoint.takeOver", "names != sorted(set(names))", "names.Pairwise (· < ·)"),
+    ("Endpoint.takeOver", "names != sorted(names)", None),
+    ("Endpoint.takeOver", "any(self._sends(n) for n in names)", "me = .alice"),
     ("Endpoint.takeOver", '{"state": "ticket_refused", "role": "issuer", "reason": reason, "final": final}',
      None),
     ("Endpoint.takeOver", "receipt = receipt_tags(self.profile, key, masks, receipt_parts("
@@ -1998,16 +2097,26 @@ LEAF_CASES = [
     ("Endpoint.finish", "self.profile", None),
     ("provision", 'db.execute("INSERT INTO opening VALUES (1, ?, ?, ?, ?)", tuple(opening) + '
                   "(RECEIPT_ATTEMPTS,))", "(.bin .add (.leaf (fun vs => match vs with | [v] => pure v"
-                  ' | _ => raise) [(.name "opening")]) (.tuple [(.const (enc (8 : Nat)))]))'),
+                  ' | _ => bad) [(.name "opening")]) (.tuple [(.const (enc (8 : Nat)))]))'),
     ("provision", 'db.execute("INSERT INTO opening VALUES (1, ?, ?, ?)", tuple(opening))', None),
     ("provision", "RECEIPT_ATTEMPTS", "(.const (enc (8 : Nat)))"),
-    ("Endpoint.newStore", "RECEIPT_ATTEMPTS", '(.name "RECEIPT_ATTEMPTS")'),  # unset: raises
+    ("Endpoint.newStore", "RECEIPT_ATTEMPTS", '(.name "RECEIPT_ATTEMPTS")'),  # unset: a read of it raises
     ("provision", "write_durably(anchor, _anchor_text(identity if stream else None, 0))",
      '(.ifexp (.name "stream") (.name "identity") (.const .none))'),
     ("provision", "write_durably(anchor, _anchor_text(identity if stream else None, 1))",
      '(.call "oem_pilot.write_durably" '),
     ("provision", "opening is not None", '(.cmp (.name "opening") [.isNot] [(.const .none)])'),
 ]
+
+
+def fallbacks(text):
+    """No leaf of the dump answers with an exception for a value or a number of arguments that it does
+    not have: the last case of every leaf is `bad`. The only `raise` in the case of a value is that
+    of `None` in `ep.start(name).routes`."""
+    if re.search(r"\|\s*_\s*=>\s*raise|fun\s+_\s*=>\s*raise", text):
+        raise SystemExit("a leaf that raises for what it does not have")
+    if len(re.findall(r"=>\s*raise\b", text)) != text.count("| [.none] => raise | [v] => pure v | _ => bad"):
+        raise SystemExit("a leaf that raises for a value, other than `None.routes`")
 
 
 def leaf_cases():
@@ -2172,6 +2281,7 @@ def verify(root, write=False):
     receipt_words()
     path = os.path.join(root, "proofs", "Python", "Ast.lean")
     text, defs, left = dump()
+    fallbacks(text)
     if write:
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)

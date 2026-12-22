@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- `Controller._fail` as Python runs it equals the translation `Controller.fail` from every
 environment and world, given that `revoke` is the translation's: both call `revoke` and then

@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- `Controller._publish` as Python runs it agrees with the translation `Controller.publish` on the
 worlds where the policy row agrees with the controller memory and the serial (`PolicyAgrees`),

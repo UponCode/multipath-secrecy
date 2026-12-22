@@ -119,6 +119,13 @@ theorem sat_token {Q : Nat → World → Prop} (h : ∀ t, Q (t+1) w) (x : E w) 
 
 theorem sat_choice {Q : Bool → World → Prop} (h : ∀ b, Q b w) : Sat choice w Q E := fun _ => h _
 
+theorem sat_ticketTest {Q : Bool → World → Prop} (me other : Role) (old new count : Nat) (names : List Nat)
+    (text : Bytes) (h : ∀ b, Q b w) (x : E w) :
+    Sat (ticketTest me other old new count names text) w Q E := by
+  rcases ticketTest_pure me other old new count names text with ⟨b,e⟩ | e <;> rw [e]
+  · exact sat_pure _ (h b)
+  · exact sat_raise x
+
 theorem sat_ite {c : Prop} [Decidable c] {m n : M α} (t : c → Sat m w Q E) (f : ¬c → Sat n w Q E) :
     Sat (if c then m else n) w Q E := by
   by_cases h : c
@@ -312,6 +319,9 @@ theorem Local.mayRefuse (r : Ref) : Local r mayRefuse := Local.look _ _
 theorem Local.coin (r : Ref) : Local r coin := fun _ => sat_coin (fun _ => Only.refl _ _) (Only.refl _ _)
 theorem Local.token (r : Ref) : Local r token := fun _ => sat_token (fun _ => Only.refl _ _) (Only.refl _ _)
 theorem Local.choice (r : Ref) : Local r choice := fun _ => sat_choice fun _ => Only.refl _ _
+theorem Local.ticketTest (r : Ref) (me other : Role) (old new count : Nat) (names : List Nat) (text : Bytes) :
+    Local r (ticketTest me other old new count names text) := fun _ =>
+  sat_ticketTest _ _ _ _ _ _ _ (fun _ => Only.refl _ _) (Only.refl _ _)
 theorem Local.need {β : Type} (r : Ref) (x : Option β) : Local r (need x) := fun _ =>
   sat_need _ (fun _ _ => Only.refl _ _) (Only.refl _ _)
 theorem Local.xorB (r : Ref) (x y : Bytes) : Local r (xorB x y) := fun _ =>
@@ -343,6 +353,7 @@ macro "local_step" : tactic => `(tactic| first
   | exact Local.pure _ _ | exact Local.raise _ | exact Local.attr _ _ _ | exact Local.self _ _
   | exact Local.mayRefuse _
   | exact Local.coin _ | exact Local.token _ | exact Local.choice _ | exact Local.need _ _
+  | exact Local.ticketTest _ _ _ _ _ _ _ _
   | exact Local.xorB _ _ _ | exact Local.addMasks _ _ | exact Local.exec _ _ | exact Local.look _ _
   | exact Local.find _ _ | assumption
   | refine Local.bind ?_ ?_ | refine Local.ite ?_ ?_ | refine Local.each _ ?_ _ _

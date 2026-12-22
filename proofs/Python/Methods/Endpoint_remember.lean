@@ -7,6 +7,7 @@ on the tests that both sides make. -/
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- The role is the text that Python passes, `"issuer"` or `"taker"` (`issuerText`). -/
 theorem Endpoint_remember_sem (C : Crypto) (meth : Methods) (gens : Gens) (identifiers : Val) (digest : Val) (new_anchor : Val) (self : Ref) (role : Bool) (label : Nat) (document : Bytes) (new_store : Ref) :

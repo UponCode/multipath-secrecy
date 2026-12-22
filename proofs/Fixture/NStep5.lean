@@ -41,7 +41,7 @@ theorem gs20 (cap e i ia ib prior pend own m : Nat) (spent : List (Nat × Nat)) 
       Spec.grant,Spec.cut,Spec.frames,Spec.take,Spec.ticket,Spec.receipt,Spec.closing,Spec.heir,
       Spec.pads,secret_six,receiptKey_six,receiptMasks_six,List.mergeSort,pieces,batchOf,batchAt,
       tick,xor_back,xor_back',xor_fore,xor_fore',slice_append_left,slice_append_right,slice_full,
-      xor_zero16,slice_merge,slice_merge',ticket_six,tickText,tickText_length,slice_padded,range3,
+      xor_zero16,slice_merge,slice_merge',ticket_six,tickText_length,tick_name8,tick_name9,tick_name10,ticketTest_tick,Role.other,slice_padded,range3,
       slice_cons,receipt_length,padded_length,_root_.bigEndian,_root_.mark,_root_.code]
 
 set_option maxHeartbeats 8000000 in
@@ -72,7 +72,7 @@ theorem gs21 (cap e i ia ib prior pend own m : Nat) (spent : List (Nat × Nat)) 
       Spec.grant,Spec.cut,Spec.frames,Spec.take,Spec.ticket,Spec.receipt,Spec.closing,Spec.heir,
       Spec.pads,secret_six,receiptKey_six,receiptMasks_six,List.mergeSort,pieces,batchOf,batchAt,
       tick,xor_back,xor_back',xor_fore,xor_fore',slice_append_left,slice_append_right,slice_full,
-      xor_zero16,slice_merge,slice_merge',ticket_six,tickText,tickText_length,slice_padded,range3,
+      xor_zero16,slice_merge,slice_merge',ticket_six,tickText_length,tick_name8,tick_name9,tick_name10,ticketTest_tick,Role.other,slice_padded,range3,
       slice_cons,receipt_length,padded_length,_root_.bigEndian,_root_.mark,_root_.code]
 
 set_option maxHeartbeats 8000000 in
@@ -103,7 +103,7 @@ theorem gs22 (cap e i ia ib prior pend own m : Nat) (spent : List (Nat × Nat)) 
       Spec.grant,Spec.cut,Spec.frames,Spec.take,Spec.ticket,Spec.receipt,Spec.closing,Spec.heir,
       Spec.pads,secret_six,receiptKey_six,receiptMasks_six,List.mergeSort,pieces,batchOf,batchAt,
       tick,xor_back,xor_back',xor_fore,xor_fore',slice_append_left,slice_append_right,slice_full,
-      xor_zero16,slice_merge,slice_merge',ticket_six,tickText,tickText_length,slice_padded,range3,
+      xor_zero16,slice_merge,slice_merge',ticket_six,tickText_length,tick_name8,tick_name9,tick_name10,ticketTest_tick,Role.other,slice_padded,range3,
       slice_cons,receipt_length,padded_length,_root_.bigEndian,_root_.mark,_root_.code]
 
 end Retry.Renewal.Onward.Lifetime.Transition.Stream.Host.Fix

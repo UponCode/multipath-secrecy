@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- `receive(routes)`. The dump calls `core.RoundFrames(b"", routes)` by name; its
 specification `hc_RoundFrames` is the representation that `Endpoint.receive_round` uses: a

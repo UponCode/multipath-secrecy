@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- The dumped body of `Controller.offer` (without its decorator `_guard`) as Python runs it,
 with its calls run as Python. It gives the encoded result of the translation's body

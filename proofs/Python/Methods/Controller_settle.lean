@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- `Controller.settle` as Python runs it agrees with the translation on worlds where the start
 counter of Alice's handle is within its cap (the condition under which `_authorize` agrees).

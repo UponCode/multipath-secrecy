@@ -6,13 +6,94 @@ namespace Py
 
 attribute [local simp] cmp_isNot_handover
 
+/-! The test of the ticket text: the operands of Python's `or`, one by one, are the tests of
+`ticketTest`. -/
+
+variable [Stop] in
+theorem evalOr_one (meth : Methods) (env : Locals) (x : Expr) (t : M Bool)
+    (h : evalE meth env x = Val.bool <$> t) : evalOr meth env [x] = Val.bool <$> t := by
+  rw [evalOr,h]
+
+variable [Stop] in
+theorem evalOr_two (meth : Methods) (env : Locals) (x y : Expr) (xs : List Expr) (t u : M Bool)
+    (h : evalE meth env x = Val.bool <$> t) (k : evalOr meth env (y::xs) = Val.bool <$> u) :
+    evalOr meth env (x::y::xs) = Val.bool <$> orTest t u := by
+  rw [evalOr,h,k]
+  unfold orTest
+  simp only [bind_map_left,map_bind]
+  refine bind_ext fun b => ?_
+  cases b <;> simp
+  intro h; exact absurd h (by simp)
+
+/-- A byte of `text[8:]` is a byte of the text. -/
+theorem byteAt_field (text : Bytes) (i : Nat) : byteAt (text.drop 8) i = byteAt text (8+i) := by
+  unfold byteAt
+  rw [List.getElem?_drop]
+
+theorem slice_old (text : Bytes) : slice (text.drop 8) 2 10 = slice text 10 18 := by
+  simp only [slice,List.drop_drop]
+
+theorem slice_new (text : Bytes) : slice (text.drop 8) 10 18 = slice text 18 26 := by
+  simp only [slice,List.drop_drop]
+
+variable [Stop] in
+theorem cmp_ne_bytes (a b : Bytes) :
+    cmpSem .ne (.bytes a) (.bytes b) = pure (decide (a ≠ b)) := by
+  simp only [cmpSem,eqSem,Val.plain,Val.numBytes,Bool.and_self,Bool.not_false,↓reduceIte]
+  by_cases h : a = b
+  · subst h; simp
+  · rw [show (a == b) = false from beq_false_of_ne h]; simp [h]
+
+/-- A test that does not touch the run lets two continuations differ only where they differ. -/
+theorem orTest_run {a : M Bool} (h : PureTest a) {b c : M Bool} {e : Env} {w : World}
+    (k : b e w = c e w) : orTest a b e w = orTest a c e w := by
+  rcases h with ⟨x,rfl⟩ | rfl
+  · cases x
+    · exact k
+    · rfl
+  · rfl
+
+/-- Reading the label and the role where Python reads them, or before the test, is the same. -/
+theorem ticketTest_reads (self : Ref) (other : Role) (label count : Nat) (names : List Nat)
+    (text : Bytes) :
+    (orTest (pure (decide (text.take 6 ≠ [73,67,45,67,84,76]))) <|
+     orTest (do let x ← byteAt text 6; pure (decide (x ≠ 2))) <|
+     orTest (do let x ← byteAt text 7; pure (decide (x ≠ 5))) <|
+     orTest (do let x ← byteAt text 8; pure (decide (x ≠ 6))) <|
+     orTest (do let x ← byteAt text 9; pure (decide (x ≠ roleCode other))) <|
+     orTest (do let old ← attr self Handle.label; pure (decide (slice text 10 18 ≠ long old))) <|
+     orTest (pure (decide (slice text 18 26 ≠ long label))) <|
+     orTest (do let x ← byteAt text 26; pure (decide (x ≠ count))) <|
+     orTest (pure ((text.drop (27+4*count)).any fun x => decide (x ≠ 0))) <|
+     orTest (pure (!decide (names.Pairwise (· < ·)))) <|
+     (do let me ← attr self Handle.role; pure (names.any fun _ => decide (me = .alice)))) =
+    (do let old ← attr self Handle.label; let me ← attr self Handle.role
+        ticketTest me other old label count names text) := by
+  funext e w
+  unfold ticketTest
+  show _ = (orTest _ _) e w
+  refine orTest_run (.inl ⟨_,rfl⟩) (orTest_run (.at _ _ _) (orTest_run (.at _ _ _)
+    (orTest_run (.at _ _ _) (orTest_run (.at _ _ _) ?_))))
+  show (orTest (pure _) _) e w = _
+  exact orTest_run (.inl ⟨_,rfl⟩) (orTest_run (.inl ⟨_,rfl⟩) (orTest_run (.at _ _ _)
+    (orTest_run (.inl ⟨_,rfl⟩) (orTest_run (.inl ⟨_,rfl⟩) rfl))))
+
+theorem still_ticketTest (self : Ref) (other : Role) (label count : Nat) (names : List Nat)
+    (text : Bytes) : Still (do let old ← attr self Handle.label; let me ← attr self Handle.role
+                               ticketTest me other old label count names text) := by
+  refine still_bind (still_attr _ _) fun old => still_bind (still_attr _ _) fun me => ?_
+  rcases ticketTest_pure me other old label count names text with ⟨b,h⟩ | h <;> rw [h]
+  · exact still_pure _
+  · exact still_raise
+
+variable [Stop] in
 set_option maxHeartbeats 4000000 in
 /-- **`Endpoint.take_over` as Python runs it** gives the encoded result of the translation, from
 every environment and world, given that its callees are the translation's. `new_anchor` is the
 given value `anchor`, which `_paths` hands back. A refusal is the body of the nested function
 `refused`, inlined; the dict that it returns is an `Answer` with no document. `_finish` gets the
-record that was read, or `None`, which raises. The big test of the control text is a choice of
-the environment, as in the translation; the identifiers of the spent keys and the digest of the
+record that was read, or `None`, which raises. The test of the ticket text runs operand by operand,
+as Python's `or` does, and is `ticketTest`; the identifiers of the spent keys and the digest of the
 ticket are placeholders. -/
 theorem Endpoint_takeOver_sem (C : Crypto) (meth : Methods) (gens : Gens) (anchor : Val)
     (self new_store : Ref) (ticket : Bytes)
@@ -41,7 +122,8 @@ theorem Endpoint_takeOver_sem (C : Crypto) (meth : Methods) (gens : Gens) (ancho
         [enc self, enc ticket, enc new_store, anchor] =
       enc <$> Endpoint.takeOver C self ticket new_store := by
   simp only [enc_ref,enc_bytes] at hc_samePlace hc_finish hc_live hc_parseFrame hc_paths hc_successor hc_newStore hc_takeChunk hc_remember hc_sweep
-  unfold run Endpoint_takeOverAst Endpoint.takeOver
+  rw [run_args _ _ _ _ _ rfl]
+  unfold Endpoint_takeOverAst Endpoint.takeOver
   rw [exec_record meth gens _ _ self _ _ hg rfl (by simp)]
   simp only [map_bind]
   refine bind_ext fun record => ?_
@@ -76,7 +158,7 @@ theorem Endpoint_takeOver_sem (C : Crypto) (meth : Methods) (gens : Gens) (ancho
       bind_map_left]
     refine bind_ext fun _ => ?_
     refine bind_ext fun b => ?_
-    refine attr_const self _ _ _ fun _ => ?_
+    refine bind_ext fun other => ?_
     refine cleanup_step_bind self ["self"] _ _ (fun (t : Answer ⊕ Unit) => match t with
       | .inl v => Out.ret (enc v)
       | .inr _ => Out.next (fun x => if x = "self" then some (.obj (.ref self)) else none) none)
@@ -112,7 +194,19 @@ theorem Endpoint_takeOver_sem (C : Crypto) (meth : Methods) (gens : Gens) (ancho
         generalize (List.range 3).map (fun i => number (slice (xorBytes (payload.take 1024)
           (chunk.take 1024)) (27+4*i) (31+4*i))) = names
         refine eqOn_bind_right (still_successor _) fun label => ?_
-        refine eqOn_bind_right still_choice fun t => ?_
+        rw [show (evalOr meth _ _ : M Val) = Val.bool <$> (do
+            let old ← attr self Handle.label; let me ← attr self Handle.role
+            ticketTest me other.other old label 3 names (xorBytes (payload.take 1024) (chunk.take 1024)))
+          from by
+            rw [← ticketTest_reads]
+            refine evalOr_two _ _ _ _ _ _ _ ?_ (evalOr_two _ _ _ _ _ _ _ ?_ (evalOr_two _ _ _ _ _ _ _ ?_
+              (evalOr_two _ _ _ _ _ _ _ ?_ (evalOr_two _ _ _ _ _ _ _ ?_ (evalOr_two _ _ _ _ _ _ _ ?_
+              (evalOr_two _ _ _ _ _ _ _ ?_ (evalOr_two _ _ _ _ _ _ _ ?_ (evalOr_two _ _ _ _ _ _ _ ?_
+              (evalOr_two _ _ _ _ _ _ _ ?_ (evalOr_one _ _ _ _ ?_))))))))))
+            all_goals simp [evalE,evalL,evalCmp,lookupM,Locals.set,byteAt_field,
+              slice_zero,cmp_ne_bytes,slice_old,slice_new]]
+        simp only [bind_map_left]
+        refine eqOn_bind_right (still_ticketTest _ _ _ _ _ _) fun t => ?_
         simp [cmp_ne_roots]
         refine eqOn_ite _ (eqOn_of_eq rfl) ?_
         refine eqOn_ite _ ?_ (eqOn_of_eq rfl)
@@ -120,7 +214,7 @@ theorem Endpoint_takeOver_sem (C : Crypto) (meth : Methods) (gens : Gens) (ancho
         refine eqOn_ite _ (eqOn_of_eq rfl) ?_
         refine eqOn_attr_again self _ old _ _ ?_
         refine bind_ext fun _ => ?_
-        refine loop_take_names meth gens raise self hc_takeChunk _ (fun _ _ => rfl) _
+        refine loop_take_names meth gens bad self hc_takeChunk _ (fun _ _ => rfl) _
           (by simp [Locals.set]) _ _ _ fun loc h => ?_
         have e1 := h "self" (by decide)
         have e2 := h "label" (by decide)

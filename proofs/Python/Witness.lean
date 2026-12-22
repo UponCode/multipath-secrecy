@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- The semantics of `site_ledger.witness`, called with every parameter bound (positional or by
 keyword) to the encoding of a Lean value, equals the translation `witness` on those values.
@@ -52,8 +53,9 @@ theorem witness_sem_path (C : Crypto) (meth : Methods) (gens : Gens) (path : Val
     successor names label]
   have he : eqSem path .none = false := by
     cases path <;> (try cases ‹Obj›) <;> first | exact absurd rfl hp | rfl
-  have hw : witnessAst C = (.if_ (.leaf (fun vs => match vs with | [] => do pure (enc (false)) | _ => raise) []) [(.ret (.const .none))] []) :: (witnessAst C).tail := rfl
-  unfold run witnessPathAst
+  have hw : witnessAst C = (.if_ (.leaf (fun vs => match vs with | [] => do pure (enc (false)) | _ => bad) []) [(.ret (.const .none))] []) :: (witnessAst C).tail := rfl
+  rw [run_args _ _ _ _ _ rfl]
+  unfold witnessPathAst
   conv => rhs; rw [hw]
   congr 1
   apply exec_cons_congr
@@ -62,8 +64,8 @@ theorem witness_sem_path (C : Crypto) (meth : Methods) (gens : Gens) (path : Val
 /-! Boundary examples for `witness_sem_path`: with `path = None` Python returns `None` before it
 opens the ledger, which the translation does not model, so the hypothesis cannot be dropped. -/
 
-example (C : Crypto) (meth : Methods) (gens : Gens) (args : List Val) :
-    run meth gens ["path"] (witnessPathAst C) (.none :: args) = pure .none := by
+example (C : Crypto) (meth : Methods) (gens : Gens) :
+    run meth gens ["path"] (witnessPathAst C) [.none] = pure .none := by
   simp [run, witnessPathAst, exec, execOne, evalE, evalCmp, lookupM, argsEnv, cmpSem, eqSem]
 
 end Py

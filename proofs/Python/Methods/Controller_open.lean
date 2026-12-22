@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 set_option maxHeartbeats 4000000 in
 /-- `Controller.__init__` as Python runs it agrees with the translation `Controller.open` from
@@ -62,8 +63,10 @@ theorem Controller_open_sem (C : Crypto) (meth : Methods) (gens : Gens) (self ro
   refine eqOn_bind_ok (okInto_policy_setSelf _ p) fun _ => ?_
   refine eqOn_bind_ok (okInto_policy_some (polKeep_of_still (still_self _)) p) fun _ => ?_
   refine eqOn_bind_ok (okInto_policy_some (polKeep_of_still still_history) p) fun _ => ?_
-  refine eqOn_bind_ok (okInto_policy_some (polKeep_witness _ _ _ _ _ _ _ _ _ _ _ _) p) fun _ => ?_
-  refine eqOn_bind_ok (okInto_policy_some (polKeep_of_still (still_need _)) p) fun _ => ?_
+  refine eqOn_bind_okAll (witness_isSome _ _ _ _ _ _ _ _ _ _ _)
+    (okInto_policy_some (polKeep_witness _ _ _ _ _ _ _ _ _ _ _ _) p) fun o ho => ?_
+  obtain ⟨stamp,rfl⟩ := Option.isSome_iff_exists.1 ho
+  simp only [knownM,need,pure_bind]
   refine eqOn_bind_ok (okInto_policy_setSelf _ p) fun _ => ?_
   refine eqOn_bind_ok (okInto_policy_some (polKeep_coreOpen _ _) p) fun _ => ?_
   refine eqOn_bind_ok (okInto_policy_setSelf _ p) fun _ => ?_

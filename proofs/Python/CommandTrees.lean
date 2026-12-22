@@ -27,6 +27,7 @@ the new store that `hand_over` writes included.
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 namespace Program
 variable (C : Crypto) (n : Nat)
 
@@ -179,6 +180,7 @@ theorem prog_agree_opt (issued : Batch) (fetched : Option Batch) :
       Dec.dec]
   | some f => exact (prog_agree C n issued f).trans (by simp [need])
 
+omit [Stop] in
 /-- Names that pass `goodName` are natural numbers: their Python values are those of the names
 the translation decodes. -/
 theorem good_enc_names (xs : List (Loose Int)) (h : xs.all goodName = true) :

@@ -7,6 +7,7 @@ on the tests that both sides make. -/
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 theorem Core_stream_sem (C : Crypto) (meth : Methods) (gens : Gens) (self : Ref) (role : Role) (hc_Core_side : ∀ (x0 : Ref) (x1 : Role), meth "Core.side" [enc x0, enc x1] = enc <$> Core.side x0 x1) (hc_Endpoint_live : ∀ (x0 : Ref), meth "Endpoint.live" [enc x0] = enc <$> Endpoint.live x0) :
     run meth gens ["self", "role"] (Core_streamAst C) [enc self, enc role] = enc <$> Core.stream self role := by

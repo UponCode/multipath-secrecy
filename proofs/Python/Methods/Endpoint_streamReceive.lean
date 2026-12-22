@@ -7,6 +7,7 @@ on the tests that both sides make. -/
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 theorem Endpoint_streamReceive_sem (C : Crypto) (meth : Methods) (gens : Gens) (self : Ref) (name : Nat) (routes : List (Nat × Bytes)) (claimed_tag : Bytes) (hc_Endpoint_grant : ∀ (x0 : Ref) (x1 : Nat) (x2 : Material), meth "Endpoint.grant" [enc x0, enc x1, enc x2] = enc <$> Endpoint.grant x0 x1 x2) (hc_Endpoint_takeMask : ∀ (x0 : Ref) (x1 : Nat), meth "Endpoint.takeMask" [enc x0, enc x1] = enc <$> Endpoint.takeMask x0 x1) (hc_fromRaw : ∀ (x0 : Bytes) (x1 : Nat) (x2 : Nat), meth "fromRaw" [enc x0, enc x1, enc x2] = enc <$> fromRaw x0 x1 x2)
     (hc_wireId : ∀ (x0 : Nat), meth "wireId" [enc x0] = enc <$> wireId x0) :

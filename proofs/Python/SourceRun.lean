@@ -7,6 +7,7 @@ representation of arguments and the observation map remain explicit model operat
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 open Py Py.Program Py.SourceBindings Execution
 namespace Py.SourceRun
+variable [Stop]
 
 variable (methods : Methods) (v root registry : Val)
 

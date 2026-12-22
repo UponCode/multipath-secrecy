@@ -11,6 +11,7 @@ Helper lemmas for the translation-validation theorems of the Core methods `fence
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
 
+variable [Stop] in
 /-- A caller argument that should be bytes, read back. -/
 @[simp] theorem decM_loose_bytes_B (a : Loose Bytes) : (decM (enc a) : M (Loose Bytes)) = pure a := by
   cases a <;> rfl
@@ -22,6 +23,7 @@ theorem mapM_dec_loose_bytes_B : ∀ xs : List (Loose Bytes),
     have hx : (Dec.dec (enc x) : Option (Loose Bytes)) = some x := by cases x <;> rfl
     simp [List.mapM_cons,hx,mapM_dec_loose_bytes_B xs]
 
+variable [Stop] in
 /-- The `routes` argument of `Core.receive`, read back. -/
 @[simp] theorem decM_loose_frames_B (a : Loose (List (Loose Bytes))) :
     (decM (enc a) : M (Loose (List (Loose Bytes)))) = pure a := by
@@ -33,6 +35,7 @@ theorem mapM_dec_loose_bytes_B : ∀ xs : List (Loose Bytes),
     simp only [decM,h,mapM_dec_loose_bytes_B]
     rfl
 
+variable [Stop] in
 /-- A local batch read back gives the batch. -/
 @[simp] theorem decM_batch_B (b : Batch) : (decM (enc b) : M Batch) = pure b := by
   obtain ⟨l,g,n,i,k⟩ := b

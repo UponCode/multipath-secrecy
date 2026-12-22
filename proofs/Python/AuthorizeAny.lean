@@ -10,6 +10,7 @@ no condition on the start counters is needed.
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 set_option maxHeartbeats 4000000 in
 /-- `Controller._authorize` as Python runs it gives the encoded result of the translation, from

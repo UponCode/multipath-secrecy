@@ -5,6 +5,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- `create` as Python runs it: its refusals are choices of the environment, then the call of
 `provision` with the values Python passes: the final store, the constants `"alice-to-bob"`, the

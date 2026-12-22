@@ -20,6 +20,7 @@ one class and two rows; a value here is never compared with a value of another c
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- The `purpose` keyword of `Endpoint._take_chunk`: the strings `"local"` and `"ticket"`. The
 default `"data"` has no `Purpose`; it does not decode. -/
@@ -106,6 +107,11 @@ instance : Dec Answer := ⟨fun
     pure { state := state, document := document }
   | _ => none⟩
 
+@[simp] theorem someM_batch (b : Batch) : (someM (enc b) : M Batch) = decM (enc b) := rfl
+@[simp] theorem someM_answer (a : Answer) : (someM (enc a) : M Answer) = decM (enc a) := rfl
+/-- `None["state"]` on the result of `hand_over`, which may be `None`: a `TypeError`. -/
+@[simp] theorem someM_none {α : Type} [Dec α] : (someM .none : M α) = raise := rfl
+
 /-- A place of a store file, as `provision` gets it (a `pathlib.Path` in Python): the final path is
 the handle of its files, as every store path here, and the staging name `staged(path)` is the
 pair of the text `"staged"` and that handle. The pair is a representation built from existing
@@ -134,11 +140,11 @@ def issuerText : Bool → String
   | false => "taker"
 
 /-- The text of a role that `_remember` writes into the transition row, read as the Bool of the
-translation (`issuerText`); another value raises. -/
+translation (`issuerText`); another value is outside the model. -/
 def issuerM : Val → M Bool
   | .str "issuer" => pure true
   | .str "taker" => pure false
-  | _ => raise
+  | _ => bad
 
 theorem issuerM_text (b : Bool) : issuerM (.str (issuerText b)) = pure b := by cases b <;> rfl
 
@@ -157,6 +163,8 @@ instance : Dec Handover := ⟨fun
     pure { issuer := issuer, next := next, document := document, place := place }
   | _ => none⟩
 
+@[simp] theorem someM_handover (h : Handover) : (someM (enc h) : M Handover) = decM (enc h) := rfl
+
 /-- `issued.request` in `Controller.release`: the `LocalRequest(session, generation, names)` of the
 `LocalBatch` `issued`, which `release` passes to `fetch_local`. It is represented by the batch
 fields it has: the batch with no identifiers and no keys. Its Python value here is therefore
@@ -167,6 +175,7 @@ decodes its argument as a `Batch`, and its type tests of the request are table l
 reads only the label, generation and names of its argument (`fetchLocal_request`). -/
 def requestOf (b : Batch) : Batch := {b with identifiers := [], keys := []}
 
+omit [Stop] in
 /-- `Core.fetchLocal` reads only the label, the generation and the names of its argument: on two
 batches that agree on these three fields it is the same computation. -/
 theorem fetchLocal_fields (s : Ref) (b c : Batch) (hl : b.label = c.label)
@@ -175,6 +184,7 @@ theorem fetchLocal_fields (s : Ref) (b c : Batch) (hl : b.label = c.label)
   unfold Core.fetchLocal
   rw [hl, hg, hn]
 
+omit [Stop] in
 /-- The representation `requestOf b` of `b.request` gives `Core.fetchLocal` the computation of the
 batch `b` itself: they agree on the label, the generation and the names. -/
 theorem fetchLocal_request (s : Ref) (b : Batch) :
@@ -190,6 +200,7 @@ def coreBlock {α : Type} (r : Ref) (m : M α) : M α := do
   closeHandle r
   pure out
 
+omit [Stop] in
 /-- The translation's `with Core(...)` block is the constructor, then `coreBlock`. -/
 theorem withCore_eq {α : Type} (r : Ref) (body : Ref → M α) :
     withCore r body = (do Core.open r 0; coreBlock r (body r)) := rfl

@@ -1,4 +1,5 @@
 import Fixture.Model
+import HostTicket
 set_option autoImplicit false
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 
@@ -45,6 +46,29 @@ theorem tickText_length (r : Role) (old new : Nat) :
   unfold tickText
   apply padded_length
   simp [_root_.mark,_root_.bigEndian,word]
+
+/-- The names in the text of a ticket, one field each. -/
+theorem tick_names (old new : Nat) :
+    number (slice (tickText .alice old new [8,9,10]) 27 31) = 8 ∧
+    number (slice (tickText .alice old new [8,9,10]) 31 35) = 9 ∧
+    number (slice (tickText .alice old new [8,9,10]) 35 39) = 10 := by
+  have e : tickText .alice old new [8,9,10] = ticketText old new := rfl
+  have h := namesOf_text old new
+  change [_,_,_] = [8,9,10] at h
+  rw [e]
+  simpa using h
+
+theorem tick_name8 (old new : Nat) :
+    number (slice (tickText .alice old new [8,9,10]) 27 31) = 8 := (tick_names old new).1
+theorem tick_name9 (old new : Nat) :
+    number (slice (tickText .alice old new [8,9,10]) 31 35) = 9 := (tick_names old new).2.1
+theorem tick_name10 (old new : Nat) :
+    number (slice (tickText .alice old new [8,9,10]) 35 39) = 10 := (tick_names old new).2.2
+
+/-- `take_over` accepts the text of a ticket (`ticketTest_text`). -/
+theorem ticketTest_tick (old new : Nat) :
+    ticketTest .bob .alice old new 3 [8,9,10] (tickText .alice old new [8,9,10]) = pure false :=
+  ticketTest_text old new
 
 theorem slice_padded (n : Nat) (b : Bytes) (i j : Nat) (h : j ≤ b.length) :
     slice (_root_.padded n b) i j = slice b i j := by

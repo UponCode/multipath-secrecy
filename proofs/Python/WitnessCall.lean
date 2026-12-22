@@ -4,6 +4,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- `site_ledger.witness` as `Controller._authorize` calls it: the registry path, four
 positional arguments, `owner=` and `expected=(stamp,)` by keyword, every other keyword parameter
@@ -42,8 +43,9 @@ theorem witness_auth_path (C : Crypto) (meth : Methods) (gens : Gens)
         .bool false, .tuple [enc s], .none, .tuple [], .none] =
     enc <$> witness pair epoch serial marks false false owner false [s] 0 [] none := by
   rw [← witness_auth C meth gens (.obj .other) pair epoch serial marks owner s]
-  have hw : witnessAst C = (.if_ (.leaf (fun vs => match vs with | [] => do pure (enc (false)) | _ => raise) []) [(.ret (.const .none))] []) :: (witnessAst C).tail := rfl
-  unfold run witnessPathAst
+  have hw : witnessAst C = (.if_ (.leaf (fun vs => match vs with | [] => do pure (enc (false)) | _ => bad) []) [(.ret (.const .none))] []) :: (witnessAst C).tail := rfl
+  rw [run_args _ _ _ _ _ rfl]
+  unfold witnessPathAst
   conv => rhs; rw [hw]
   congr 1
   apply exec_cons_congr

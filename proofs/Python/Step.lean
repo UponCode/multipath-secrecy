@@ -4,6 +4,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 theorem Endpoint_step_sem (C : Crypto) (meth : Methods) (gens : Gens) (self : Ref) (act : M Out) (hc_Endpoint_anchored : ∀ (x0 : Ref), meth "Endpoint.anchored" [enc x0] = enc <$> Endpoint.anchored x0) (hc_Endpoint_writeAnchor : ∀ (x0 : Ref), meth "Endpoint.writeAnchor" [enc x0] = enc <$> Endpoint.writeAnchor x0) :
     genRun meth gens ["self"] (Endpoint_stepAst C) [enc self] act = Endpoint.step self act := by

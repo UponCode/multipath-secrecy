@@ -1,8 +1,9 @@
 """Run the same random scripts on the Python controller and on its Lean translation.
 
 Both sides get the same random bytes, the same order of random tokens and the same
-arguments. After every command the result and the complete contents of all stores, the
-policy and the site row are compared. Disposable synthetic pairs only. This validates the
+arguments. After every command the result and the fields of the Lean type `World` of all
+stores, the policy and the site row are compared; the columns and options that `World` does
+not have are listed in section 12 of docs/BYTECODE_ACCOUNT.md. Disposable synthetic pairs only. This validates the
 translator and the meanings of the leaves. Failures inside a command are covered by the
 proofs, not by this run.
 """

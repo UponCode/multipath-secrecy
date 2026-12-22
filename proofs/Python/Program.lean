@@ -122,6 +122,7 @@ of one component of the tuple that represents the dict (`statusKey`); its specif
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 namespace Program
 
 /-- How a call binds its arguments, then the body of the callee, for every dumped function.
@@ -144,9 +145,9 @@ namespace Program
   (`witnessPathAst`) in place of the table leaf of the dump.
 * `core.RoundFrames(b"", routes)`, which `Core.receive` calls by name, is its routes: the
   representation of the leaf table (`RoundFrames(b"", _r)` is `r`), which `Endpoint.receive_round`
-  reads. Any other call of it raises.
+  reads. Any other call of it is outside the model (`bad`).
 * `self._again(...)` in `Endpoint.hand_over` calls a method that is not translated. It has no entry
-  here, so with `again=True`, which no translated caller passes, the call raises. -/
+  here, so with `again=True`, which no translated caller passes, the call is outside the model. -/
 def progTree (C : Crypto) (m : Methods) (g : Gens) (f : String) (vs : List Val) : M Val :=
   if f = "wireId" then run m g ["name"] (wireIdAst C) vs
   else if f = "parseFrame" then run m g ["frame", "payload_size"] (parseFrameAst C) vs
@@ -280,18 +281,18 @@ def progTree (C : Crypto) (m : Methods) (g : Gens) (f : String) (vs : List Val) 
   else if f = "core.RoundFrames" then
     match vs with
     | [.bytes [], r] => pure r
-    | _ => raise
-  else raise
+    | _ => bad
+  else bad
 
 /-- The generator context managers of the program: `Endpoint._step`. -/
 def progGens (C : Crypto) (m : Methods) (g : Gens) (f : String) (vs : List Val) (act : M Out) :
     M Out :=
   if f = "oem_pilot.Endpoint._step" then genRun m g ["self"] (Endpoint_stepAst C) vs act
-  else raise
+  else bad
 
-/-- The program with calls at most `n` deep; a deeper call raises. -/
+/-- The program with calls at most `n` deep; a deeper call is outside the model (`bad`). -/
 def prog (C : Crypto) : Nat → Methods × Gens
-  | 0 => (fun _ _ => raise, fun _ _ _ => raise)
+  | 0 => (fun _ _ => bad, fun _ _ _ => bad)
   | n+1 => (progTree C (prog C n).1 (prog C n).2, progGens C (prog C n).1 (prog C n).2)
 
 /-- Pick the entry of a function in the table. -/

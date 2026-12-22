@@ -11,6 +11,7 @@ the start counter and the cap, runs only on a handle that is fresh for its store
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- Descends through two programs that agree on worlds where the role is Alice, the handle is
 opened, `CapFits` holds and, inside the step, the handle is fresh for its store. -/

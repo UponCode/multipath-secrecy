@@ -3,7 +3,9 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
+omit [Stop] in
 theorem eqSem_none (v : Val) (h : v ≠ .none) : eqSem v .none = false := by
   cases v <;> (try cases ‹Obj›) <;> first | exact absurd rfl h | rfl
 
@@ -69,7 +71,7 @@ theorem provision_sem (C : Crypto) (meth : Methods) (gens : Gens)
   · simp only [map_bind]
     refine bind_ext fun _ => ?_
     refine bind_ext fun _ => ?_
-    refine loop_each meth gens raise ["i"] _ _
+    refine loop_each meth gens bad ["i"] _ _
       (fun (_ : Unit) (loc : Locals) => ∀ x, x ≠ "i" → x ≠ "offset" → loc x = argsEnv ["masks", "path", "role", "seed",
           "direction", "profile", "session", "max_checks", "max_answers", "anchor", "strict",
           "status", "opening", "depth", "whole_batches", "rotation_starts", "session_cap", "stream",

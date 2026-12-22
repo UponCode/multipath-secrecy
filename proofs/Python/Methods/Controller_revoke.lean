@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- `Controller.revoke` as Python runs it equals the translation `Controller.revoke`, from every
 environment and every world, given that `site_ledger.witness` called with `revoke=True` is the

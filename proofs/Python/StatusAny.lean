@@ -20,6 +20,7 @@ on the world.
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- Python's `-` on two encoded naturals is the integer difference. -/
 theorem bin_sub_int (a b : Nat) : binSem .sub (enc a) (enc b) = pure (.int ((a : Int) - b)) := by
@@ -35,6 +36,7 @@ def CountsAre (r : Ref) (x0 y0 : Nat) (w : World) : Prop :=
 example (w : World) (r : Ref) (h : (w.handle r).startCap = 1) : ¬ CountsAre r 0 0 w :=
   fun hc => absurd (hc.2.symm.trans h) (by decide)
 
+omit [Stop] in
 /-- Where Python reads the start counter and then the cap, and the translation reads the counter
 (its read of the cap is unused), on worlds where the counter of the store (if there is one) is
 `x0` and the cap of the handle is `y0`: the rest of both programs runs with these two values. -/
@@ -64,6 +66,7 @@ def encAt (starts cap : Nat) (s : Status) : Val :=
   .tuple [enc s.state, enc s.outstanding, .int ((cap : Int) - starts), enc s.answersLeft,
     enc s.prefixFailed]
 
+omit [Stop] in
 /-- With the counter within the cap, `encAt` is the encoding of a status whose remaining starts
 are `cap - starts`. -/
 theorem encAt_eq_enc (starts cap : Nat) (s : Status) (hle : starts ≤ cap)
@@ -141,6 +144,7 @@ def startsOf (w : World) (r : Ref) : Nat :=
   | some s => s.dev.starts
   | none => 0
 
+omit [Stop] in
 theorem countsAre_world (w : World) (r : Ref) :
     CountsAre r (startsOf w r) (w.handle r).startCap w := by
   refine ⟨fun s hs => ?_,rfl⟩

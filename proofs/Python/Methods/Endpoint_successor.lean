@@ -7,6 +7,7 @@ on the tests that both sides make. -/
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 theorem Endpoint_successor_sem (C : Crypto) (meth : Methods) (gens : Gens) (identifiers : Val) (self : Ref) :
     run meth gens ["self", "identifiers"] (Endpoint_successorAst C) [enc self, identifiers] = enc <$> Endpoint.successor self := by

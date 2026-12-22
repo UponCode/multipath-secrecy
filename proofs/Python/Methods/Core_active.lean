@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- `Core._active` as Python runs it equals the translation, from every environment and world.
 Python calls `status()` only after it has read the role Bob, so only the specification of

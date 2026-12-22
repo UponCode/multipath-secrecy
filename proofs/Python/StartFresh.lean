@@ -13,6 +13,7 @@ matches its store.
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 set_option maxHeartbeats 4000000 in
 /-- `Core.start` as Python runs it gives the encoded result of the translation, from every

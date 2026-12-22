@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 attribute [local simp] cmp_isNot_handover
 
@@ -40,7 +41,8 @@ theorem Endpoint_handOver_sem (C : Crypto) (meth : Methods) (gens : Gens) (ancho
         [enc self, enc new_store, anchor, .bool false] =
       enc <$> Endpoint.handOver C self new_store := by
   simp only [enc_ref,enc_bytes] at hc_samePlace hc_finish hc_live hc_paths hc_successor hc_newStore hc_takeChunk hc_remember hc_sweep
-  unfold run Endpoint_handOverAst Endpoint.handOver
+  rw [run_args _ _ _ _ _ rfl]
+  unfold Endpoint_handOverAst Endpoint.handOver
   rw [exec_record meth gens _ _ self _ _ hg rfl (by simp)]
   simp only [map_bind]
   refine bind_ext fun record => ?_
@@ -99,7 +101,7 @@ theorem Endpoint_handOver_sem (C : Crypto) (meth : Methods) (gens : Gens) (ancho
       refine bind_ext fun row => ?_
       refine ite_congr rfl (fun _ => ?_) fun _ => rfl
       iterate 6 refine bind_ext fun _ => ?_
-      refine loop_take meth gens raise self ["name", "_"] (fun x : Nat × Bytes => x.1)
+      refine loop_take meth gens bad self ["name", "_"] (fun x : Nat × Bytes => x.1)
         (fun loc a => ⟨(loc.set "name" (enc a.1)).set "_" (enc a.2), by obtain ⟨x,y⟩ := a; rfl,
           by simp [Locals.set], fun x hx => by simp at hx; simp [Locals.set,hx]⟩)
         (by decide) hc_takeChunk _ (fun _ _ => rfl) _ (by simp [Locals.set]) _ _ _ fun loc h => ?_

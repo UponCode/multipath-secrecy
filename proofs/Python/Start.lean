@@ -4,6 +4,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 theorem Endpoint_start_sem (C : Crypto) (meth : Methods) (gens : Gens) (random_bytes : Val) (self : Ref) (name : Nat) (hc_Endpoint_live : ∀ (x0 : Ref), meth "Endpoint.live" [enc x0] = enc <$> Endpoint.live x0) (hc_Endpoint_spendStart : ∀ (x0 : Ref), meth "Endpoint.spendStart" [enc x0] = enc <$> Endpoint.spendStart x0) (hc_Endpoint_takeMask : ∀ (x0 : Ref) (x1 : Nat), meth "Endpoint.takeMask" [enc x0, enc x1] = enc <$> Endpoint.takeMask x0 x1) (hc_children : ∀ (x0 : Nat), meth "children" [enc x0] = enc <$> children x0) (hc_fromRaw : ∀ (x0 : Bytes) (x1 : Nat) (x2 : Nat), meth "fromRaw" [enc x0, enc x1, enc x2] = enc <$> fromRaw x0 x1 x2) (hc_wireId : ∀ (x0 : Nat), meth "wireId" [enc x0] = enc <$> wireId x0) (hg : ∀ r act, gens "oem_pilot.Endpoint._step" [.obj (.ref r)] act = Endpoint.step r act) :
     run meth gens ["self", "name", "random_bytes"] (Endpoint_startAst C) [enc self, enc name, random_bytes] = enc <$> Endpoint.start C self name := by

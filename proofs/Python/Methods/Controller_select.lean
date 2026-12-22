@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- `Controller._select` as Python runs it agrees with the translation `Controller.select` in
 every effect and outcome. Python's `_select` falls off its end and returns `None`, while the

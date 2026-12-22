@@ -3,6 +3,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- `Core(store, anchor, minimum=m)`: the keyword-only parameter `minimum` is passed after the
 positional ones, as the dump passes keyword arguments at call sites. The constructor of the

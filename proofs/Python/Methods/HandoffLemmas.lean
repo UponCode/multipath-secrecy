@@ -12,7 +12,9 @@ that both bodies make.
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
+omit [Stop] in
 /-- A step inside a re-raising `try`, followed by the rest, on both sides: the outcome of the
 Python step may be cut to the locals `N` that the rest reads; the bodies agree through `g`, and
 so do the continuations. -/
@@ -66,17 +68,19 @@ theorem exec_check (meth : Methods) (gens : Gens) (y : M Out) (L : Locals) (self
     rw [exec_raise_if meth gens y L _ [] t (by simp [evalE,evalL,lookupM,hs,hf]; rfl)]
     simp [exec]
   rw [exec,execOne]
-  simp only [evalE,evalL,h1,pure_bind,↓reduceIte]
+  simp only [evalE,evalL,h1,pure_bind,test_bool,↓reduceIte]
   rw [exec,execOne]
   simp only [evalL,evalE,lookupM,hs,pure_bind,hg,hb,step_map,bind_map_left,bind_assoc,andThen_next]
   simp [exec]
 
+omit [Stop] in
 /-- A comprehension whose body gives an encoded value: the list of these values. -/
 theorem mapM_enc {α β : Type} [Enc β] (f : α → M Val) (g : α → β) (h : ∀ a, f a = pure (enc (g a))) :
     ∀ xs : List α, xs.mapM f = pure ((xs.map g).map enc)
   | [] => rfl
   | x :: xs => by simp [List.mapM_cons,h,mapM_enc f g h xs]
 
+omit [Stop] in
 /-- The field at `[19+4*i : 23+4*i]` of `text[8:]`, as the translation cuts it from `text`. -/
 theorem slice_field (text : Bytes) (i : Nat) :
     slice (text.drop 8) (19+4*i) (23+4*i) = slice text (27+4*i) (31+4*i) := by
@@ -85,11 +89,12 @@ theorem slice_field (text : Bytes) (i : Nat) :
 
 theorem cmp_ne_nats (xs ys : List Nat) :
     cmpSem .ne (.list (xs.map enc)) (.list (ys.map enc)) = pure (decide (xs ≠ ys)) := by
-  simp only [cmpSem,eqSem,eqSeq_enc eqSem_nat]
+  simp only [cmpSem,eqSem,eqSeq_enc eqSem_nat,Val.plain,Val.numBytes,plainSeq_enc,numBytesSeq_enc,Bool.and_self,Bool.not_false,↓reduceIte]
   by_cases h : xs = ys <;> simp [h]
 
 theorem cmp_isNot_handover (h : Handover) : cmpSem .isNot (enc h) .none = pure true := rfl
 
+omit [Stop] in
 /-- An attribute read once more later on gives the value read first, as long as the world in
 between is left as it was: two continuations that agree on the worlds where the attribute has
 the value `a` agree after the first read. -/
@@ -100,11 +105,13 @@ theorem attr_bind_eqOn {α β : Type} (r : Ref) (f : Handle → α) (F G : α �
   rw [bind_run,bind_run]
   exact h _ _ _ fun _ => rfl
 
+omit [Stop] in
 theorem eqOn_attr_again {α β : Type} (r : Ref) (f : Handle → α) (a : α) (F : α → M β) (m : M β)
     (h : F a = m) : EqOn (fun w => ∀ e, attr r f e w = (.ok a,e,w)) (attr r f >>= F) m := by
   intro e w hw
   rw [bind_run,hw e,← h]
 
+omit [Stop] in
 /-- An attribute whose value makes no difference need not be read. -/
 theorem attr_const {α β : Type} (r : Ref) (f : Handle → α) (F : α → M β) (m : M β)
     (h : ∀ a, F a = m) : (attr r f >>= F) = m := by
@@ -112,21 +119,24 @@ theorem attr_const {α β : Type} (r : Ref) (f : Handle → α) (F : α → M β
   rw [bind_run,← h (f (w.handle r))]
   rfl
 
+omit [Stop] in
 theorem still_successor (r : Ref) : Still (Endpoint.successor r) := by
   unfold Endpoint.successor nextLabel
   exact still_bind (still_attr _ _) fun _ => still_bind (still_attr _ _) fun _ =>
     still_ite _ still_raise (still_bind (still_attr _ _) fun _ =>
       still_ite _ (still_pure _) still_raise)
 
+omit [Stop] in
 theorem still_mapEach {α β : Type} (f : α → M β) (h : ∀ a, Still (f a)) :
     ∀ xs, Still (mapEach f xs)
   | [] => still_pure _
   | x :: xs => still_bind (h x) fun _ => still_bind (still_mapEach f h xs) fun _ => still_pure _
 
+omit [Stop] in
 theorem slice_zero (b : Bytes) (n : Nat) : slice b 0 n = b.take n := by simp [slice]
 
 /-- A value that is not a handle cannot be read as one. -/
-theorem decM_not_ref (v : Val) (h : ¬ ∃ r : Ref, v = .obj (.ref r)) : (decM v : M Ref) = raise := by
+theorem decM_not_ref (v : Val) (h : ¬ ∃ r : Ref, v = .obj (.ref r)) : (decM v : M Ref) = bad := by
   cases v <;> (try cases ‹Obj›) <;> first | rfl | exact absurd ⟨_, rfl⟩ h
 
 theorem cmp_isNot_none : cmpSem .isNot .none .none = pure false := rfl

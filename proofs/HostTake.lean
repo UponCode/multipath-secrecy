@@ -9,7 +9,7 @@ namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 variable {C : Crypto} {w : World} {st : State} {r : Ref} {s : Store}
 
 /-- The checking transaction, as it stands in the translated method. -/
-def takeoverBody (C : Crypto) (r : Ref) (ticket : Bytes) (count carrier : Nat) (payload : Bytes) :
+def takeoverBody (C : Crypto) (r : Ref) (other : Role) (ticket : Bytes) (count carrier : Nat) (payload : Bytes) :
     M (Answer ⊕ Unit) := do
   if (decide (carrier ≠ 11)) then do
     let t16 ← (do Sql.setIntent r none; pure (Answer.mk .refused []))
@@ -36,7 +36,7 @@ def takeoverBody (C : Crypto) (r : Ref) (ticket : Bytes) (count carrier : Nat) (
           let text := xorBytes (payload.take 1024) (chunk.take 1024)
           let names := (List.range count).map fun i => number (slice text (27+4*i) (31+4*i))
           let label ← Endpoint.successor r
-          let t21 ← choice
+          let t21 ← (do let old ← attr r Handle.label; let me ← attr r Handle.role; ticketTest me other old label count names text)
           if t21 then do
             let t22 ← (do Sql.setIntent r none; pure (Answer.mk .refused []))
             pure (Sum.inl t22)
@@ -74,8 +74,8 @@ def Takes (C : Crypto) (r : Ref) (s : Store) (ticket : Bytes) (a : Answer ⊕ Un
     t = {s with intent := none, dev := Spec.closing s.dev false (Spec.receipt C s.dev x y z) r.next} ∧
     files = some (some u) ∧ u.dev = Spec.heir C s.dev x y z .bob ∧ u.role = r.role ∧ u.intent = none
 
-theorem takeover_near (C : Crypto) (r : Ref) (ticket payload : Bytes) (carrier : Nat) :
-    Near r r.next (takeoverBody C r ticket 3 carrier payload) := by
+theorem takeover_near (C : Crypto) (r : Ref) (other : Role) (ticket payload : Bytes) (carrier : Nat) :
+    Near r r.next (takeoverBody C r other ticket 3 carrier payload) := by
   unfold takeoverBody
   have no : Near r r.next (do
       let t ← (do Sql.setIntent r none; pure (Answer.mk .refused []))
@@ -91,16 +91,17 @@ theorem takeover_near (C : Crypto) (r : Ref) (ticket payload : Bytes) (carrier :
     dsimp only
     refine Near.ite no ?_
     refine Near.bind (Near.local (by unfold Endpoint.successor nextLabel; locally)) fun label => ?_
-    refine Near.bind (Near.local (Local.choice _)) fun b => ?_
+    refine Near.bind (Near.local (Local.bind (Local.attr _ _ _) fun _ => Local.bind (Local.attr _ _ _) fun _ =>
+      Local.ticketTest _ _ _ _ _ _ _ _)) fun b => ?_
     refine Near.ite no (Near.ite no ?_)
     refine Near.bind (Near.local (by locally)) fun chunks => ?_
     refine Near.ite no ?_
     refine Near.bind (newStore_near _ _ _ _ _) fun _ => ?_
     exact Near.local (by unfold Endpoint.remember Sql.addRecord Sql.setIntent; locally)
 
-theorem takeover_body (hs : w.store r = some s) (bo : r.role = .bob) (ticket payload : Bytes) (carrier : Nat)
+theorem takeover_body (hs : w.store r = some s) (bo : r.role = .bob) (other : Role) (ticket payload : Bytes) (carrier : Nat)
     (co : Coherent (w.handle r) s.role s.dev) (ro : (w.handle r).role = .bob) :
-    Sat (takeoverBody C r ticket 3 carrier payload) w
+    Sat (takeoverBody C r other ticket 3 carrier payload) w
       (fun a v => ∃ t, v.store r = some t ∧ v.handle = w.handle ∧ Takes C r s ticket a t (v.staged r.next))
       Any := by
   unfold takeoverBody
@@ -139,7 +140,8 @@ theorem takeover_body (hs : w.store r = some s) (bo : r.role = .bob) (ticket pay
   refine sat_bind (sat_bind (sat_attr _ _ (sat_bind (sat_attr _ _ ?_))))
   refine sat_ite (fun _ => sat_raise trivial) fun _ => ?_
   refine sat_bind (sat_attr _ _ (sat_ite (fun _ => sat_pure _ ?_) fun _ => sat_raise trivial))
-  refine sat_bind (sat_choice fun b => ?_)
+  refine sat_bind (sat_bind (sat_attr _ _ (sat_bind (sat_attr _ _
+    (sat_ticketTest _ _ _ _ _ _ _ (fun b => ?_) trivial)))))
   refine sat_ite (fun _ => no v1 _ h1 hh1 rfl (.inr d1)) fun _ => ?_
   refine sat_ite (fun _ => no v1 _ h1 hh1 rfl (.inr d1)) fun names => ?_
   have names : (List.map (fun i => number (slice (xorBytes (List.take 1024 payload) (List.take 1024 c))
@@ -269,6 +271,7 @@ theorem takeover_sat (h : Rep w st) (on : st.off = false) (hr : r = st.bob)
         same_attr sm4 Handle.locked (fun _ _ => rfl),same_attr sm4 Handle.closed (fun _ _ => rfl)]
       exact ⟨ro,ha,hl,hc⟩
     have E4 := Safe.self (C := C) rv4
+    refine sat_bind (sat_bind (sat_attr _ _ (sat_pure _ ?_)))
     refine sat_bind (sat_cleanup _ _ ?_)
     have fin : ∀ x, Safe C st x → Safe C st x ∧ Sat (do let _ ← Endpoint.sweep r; pure ()) x
         (fun _ => Safe C st) (Safe C st) := by
@@ -287,8 +290,8 @@ theorem takeover_sat (h : Rep w st) (on : st.off = false) (hr : r = st.bob)
     have bo : r.role = .bob := by rw [hr]; rfl
     have bd : ∀ v, Beyond r r.next v4 v → Safe C st ((Part.store r).restore v4 v) := fun v b =>
       Safe.self (restored rv4 fr5 nr b).1
-    refine (Sat.both ((takeover_near C r ticket payload carrier).at v4)
-      (takeover_body fr5.here bo ticket payload carrier co5 flags.1)).mono ?_ fun v h => bd v h.1
+    refine (Sat.both ((takeover_near C r _ ticket payload carrier).at v4)
+      (takeover_body fr5.here bo _ ticket payload carrier co5 flags.1)).mono ?_ fun v h => bd v h.1
     rintro a' v ⟨b,t,ht,_,cl⟩
     obtain ⟨hu,fu,ou,hh⟩ := restored rv4 fr5 nr b
     refine ⟨Safe.self hu,fun t' ht' => ?_⟩

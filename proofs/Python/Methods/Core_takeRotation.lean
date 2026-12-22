@@ -4,6 +4,7 @@ set_option autoImplicit false
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-- The callee `take_over(ticket, store, anchor)` gets four values; the translation
 `Endpoint.takeOver C ep ticket store` has no anchor. Its specification is stated for the given

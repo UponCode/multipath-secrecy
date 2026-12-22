@@ -12,8 +12,10 @@ namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
 
 
+variable [Stop] in
 @[simp] theorem cmp_is_none_natv (n : Nat) : cmpSem .is_ (enc n) .none = pure false := by
   simp [enc,encNat,cmpSem,eqSem]
+variable [Stop] in
 @[simp] theorem cmp_isnot_none_natv (n : Nat) : cmpSem .isNot (enc n) .none = pure true := by
   simp [enc,encNat,cmpSem,eqSem]
 
@@ -21,9 +23,12 @@ theorem enc_status (s : Status) : enc s = .tuple [enc s.state, enc s.outstanding
     enc s.answersLeft, enc s.prefixFailed] := rfl
 
 @[simp] theorem enc_spot (s : Spot) : enc s = Val.obj (.spot s) := rfl
+variable [Stop] in
 @[simp] theorem decM_none_spot : (decM Val.none : M (Option Spot)) = pure none := rfl
+variable [Stop] in
 @[simp] theorem decM_some_spot (s : Spot) :
     (decM (Val.obj (.spot s)) : M (Option Spot)) = pure (some s) := rfl
+variable [Stop] in
 @[simp] theorem decM_enc_spot_some (s : Spot) :
     (decM (enc s) : M (Option Spot)) = pure (some s) := rfl
 
@@ -334,19 +339,46 @@ theorem eqOn_role_left {β : Type} {P : World → Prop} (r : Ref) (ρ : Role) (h
   rw [hP w hw]
   exact h e w hw
 
+variable [Stop] in
+theorem still_bad {α : Type} : Still (bad : M α) := fun _ _ => rfl
+
+variable [Stop] in
 theorem still_decM {α : Type} [Dec α] (v : Val) : Still (decM v : M α) := by
   unfold decM
   split
   · exact still_pure _
-  · exact still_raise
+  · exact still_bad
 
+variable [Stop] in
+theorem still_kinds {α : Type} (ok : Kind → Kind → Bool) (a b : Val) :
+    Still (kinds ok a b : M α) := by
+  unfold kinds
+  split
+  · exact still_ite _ still_bad still_raise
+  · exact still_bad
+
+variable [Stop] in
+theorem still_cmpMore (o : Cmp) (a b : Val) : Still (cmpMore o a b) := by
+  unfold cmpMore
+  split <;> first | exact still_pure _ | exact still_kinds _ _ _ | exact still_bad
+
+variable [Stop] in
+theorem still_binMore (o : Op) (a b : Val) : Still (binMore o a b) := by
+  unfold binMore
+  split <;> first | exact still_pure _ | exact still_kinds _ _ _
+
+variable [Stop] in
 theorem still_binSem (o : Op) (a b : Val) : Still (binSem o a b) := by
   unfold binSem
-  split <;> first | exact still_pure _ | exact still_raise
+  split <;> first | exact still_pure _ | exact still_binMore _ _ _
 
+variable [Stop] in
 theorem still_cmpSem (c : Cmp) (a b : Val) : Still (cmpSem c a b) := by
   unfold cmpSem
-  split <;> first | exact still_pure _ | exact still_raise
+  split <;> first
+    | exact still_pure _
+    | exact still_cmpMore _ _ _
+    | (split <;> first | exact still_pure _ | exact still_bad)
 
 /-- A handle read whose value nobody uses can be dropped: it cannot fail and changes nothing. -/
 @[simp] theorem attr_drop {α β : Type} (r : Ref) (f : Handle → α) (k : M β) :

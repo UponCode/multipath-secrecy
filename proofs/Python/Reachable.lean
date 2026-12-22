@@ -36,6 +36,7 @@ cap (`StartsWithinCap`). Here they hold without that assumption:
 
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
+variable [Stop]
 
 /-! ### The call tree of `Controller.start` (`startProg` of `Python.Tree`) -/
 

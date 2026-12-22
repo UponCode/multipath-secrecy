@@ -10,9 +10,11 @@ marks and the rest of a store may change.
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 namespace Py
 
+variable [Stop] in
 @[simp] theorem decM_tuple_list {α : Type} [Dec α] (vs : List Val) :
     (decM (.tuple vs) : M (List α)) = decM (.list vs) := rfl
 
+variable [Stop] in
 @[simp] theorem decM_list_cons_enc {α : Type} [Enc α] [Dec α] [Round α] (a : α) (vs : List Val) :
     (decM (.list (enc a :: vs)) : M (List α)) = (a :: ·) <$> (decM (.list vs) : M (List α)) := by
   simp only [decM,Dec.dec,List.mapM_cons,Round.round]
@@ -20,7 +22,7 @@ namespace Py
 
 instance : EqEnc Nat := ⟨fun a b => by
   simp only [enc_nat_def,eqSem]
-  by_cases h : a = b <;> simp [h] <;> omega⟩
+  by_cases h : a = b <;> simp [h] <;> omega,plain_nat,fun _ _ => by simp [enc_nat_def]⟩
 
 instance {α β : Type} [Enc α] [Enc β] [DecidableEq α] [DecidableEq β] [EqEnc α] [EqEnc β] :
     EqEnc (α × β) := ⟨fun p q => by
@@ -28,8 +30,28 @@ instance {α β : Type} [Enc α] [Enc β] [DecidableEq α] [DecidableEq β] [EqE
   obtain ⟨c,d⟩ := q
   show eqSem (.tuple [enc a, enc b]) (.tuple [enc c, enc d]) = _
   simp only [eqSem,eqSem.eqSeq,EqEnc.eq,Bool.and_true,Prod.mk.injEq]
-  by_cases h₁ : a = c <;> by_cases h₂ : b = d <;> simp [h₁,h₂]⟩
+  by_cases h₁ : a = c <;> by_cases h₂ : b = d <;> simp [h₁,h₂],fun p => by
+  obtain ⟨a,b⟩ := p
+  simp [EqEnc.plain],fun p q => by
+  obtain ⟨a,b⟩ := p
+  obtain ⟨c,d⟩ := q
+  show Val.numBytes (.tuple [enc a, enc b]) (.tuple [enc c, enc d]) = false
+  simp [EqEnc.mix]⟩
 
+/-- `==` is known for a sequence of encoded values of such a type. -/
+@[simp] theorem plainSeq_enc {α : Type} [Enc α] [DecidableEq α] [EqEnc α] :
+    ∀ xs : List α, Val.plain.plainSeq (xs.map enc) = true
+  | [] => rfl
+  | x :: xs => by simp [EqEnc.plain,plainSeq_enc xs]
+
+/-- Two sequences of encoded values of such a type hold no number against a byte string. -/
+@[simp] theorem numBytesSeq_enc {α : Type} [Enc α] [DecidableEq α] [EqEnc α] :
+    ∀ xs ys : List α, Val.numBytes.numBytesSeq (xs.map enc) (ys.map enc) = false
+  | [], _ => rfl
+  | _ :: _, [] => rfl
+  | x :: xs, y :: ys => by simp [EqEnc.mix,numBytesSeq_enc xs ys]
+
+variable [Stop] in
 /-- `_identities(...) != (left, right)`: a pair against a tuple of two numbers. -/
 @[simp] theorem cmp_ne_pair (p : Nat × Nat) (l r : Nat) :
     cmpSem .ne (enc p) (.tuple [enc l, enc r]) = pure (decide (p ≠ (l,r))) :=

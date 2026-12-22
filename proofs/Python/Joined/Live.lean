@@ -3,6 +3,7 @@ set_option autoImplicit false
 namespace Retry.Renewal.Onward.Lifetime.Transition.Stream.Host
 open Py Py.Program
 namespace Py.Joined
+variable [Stop]
 variable (C : Crypto) (n : Nat)
 
 open Execution
