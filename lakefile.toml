@@ -1,6 +1,6 @@
 name = "multipathSecrecy"
 srcDir = "proofs"
-version = "0.1.0"
+version = "0.2.0"
 defaultTargets = [
   "IdealCrypto", "WegmanCarter", "PublicKeyGrowth", "Multipath", "Necessity", "Counting",
   "AuthenticatedRound", "KeyGrowth", "KeyUse", "Pairing", "PublicDiscussion", "PublicUse",
