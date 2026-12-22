@@ -1,100 +1,51 @@
 # Multipath Secrecy
 
-Machine-checked proofs, in Lean 4, about a protocol by which two devices agree on one-time keys
-over several routes and use them to send data, with information-theoretic bounds that hold against
-a computationally unbounded adversary under the assumptions of the model: the devices share a
-preloaded secret; their secret randomness is uniform, independent and unknown to the adversary; in
-every attempt at least one of the `m + 1` routes is not observed; and the adversary is limited to
-the moves and budgets of the game (see below). The repository contains the Lean development (679
-modules and an axiom audit, Lean 4.36.0, no Mathlib), a byte-level specification of the wire
-profiles, a reference bench in Python with a second implementation in JavaScript, and test vectors
-generated from the Lean definitions. All bounds are stated as exact inequalities between counts
-over finite lists of equiprobable outcomes; they refer to the model described in
-[SOUNDNESS.md](SOUNDNESS.md), not to the code of the bench.
+Two devices share a short secret. Can they agree on more secret bits, even if someone listening in has unlimited computing power?
 
-The newest result runs the bytecode of the shipped controller. `scripts/bytecode_dump.py` writes
-the code objects of CPython 3.13.14 for the 81 functions of the managed profile 6, and for the
-wrapper of `_guard`, as Lean data, and a machine in Lean executes them (`proofs/PyBC/`,
-`proofs/BCRun/`). For every list of commands, with failures of disk operations and lost processes,
-every command returns what the translated controller returns for the same commands and random
-bytes and some decisions about failures, or raises with it, or loses its process with it, and the
-files agree (`BCRun.Final.history_sim`, `history_ends`). What was shown is a history of the
-specification (`all_histories`). Without failures, and under conditions on the sizes of numbers
-and byte strings, both show the same results and end with related stores (`history_counted`; one
-decision about a change count is fixed there for some `settle` commands). For the fixed client of
-`n` epochs described below the conditions are proved, and the bound given there holds for the run
-of the bytecode (`bound`). No theorem has the correctness of the machine or of a function as a
-hypothesis. Trusted, and tested beside CPython only: that the machine executes an instruction as
-the interpreter does; what each primitive does, which includes SQLite, the file system, the hash
-functions and 36 helper functions of the package; and the dispatcher that makes the Python calls.
-The theorems do not compare the class of an exception.
-[SOUNDNESS §3.32](SOUNDNESS.md#332-the-captured-bytecode-over-whole-histories) and
-[the account of every function and primitive](docs/BYTECODE_ACCOUNT.md) give the scope.
+It depends on what the listener can hear. Suppose they see every message and the devices have independent sources of private randomness. If the devices must always agree and the new key must stay perfectly secret, the key can be no longer than the secret they started with. [Here's the proof for our model](proofs/Necessity.lean).
 
-An earlier result joins the shipped controller and the games for one fixed client. The
-controller of the registered managed profile 6, translated statement by statement into Lean
-(`proofs/HostSource.lean`), is run over four epochs by a fixed sequence of 92 commands from a
-uniform 2272-byte seed and uniform random words. On every seed and tape the run finishes and
-agrees with the real side of the game `byteMachine` on every test of what an observer of one
-route sees: that route's frames, the answers and the published documents (`fixture_link`). For
-every such test, the probability that it accepts the run differs from the probability for the
-ideal side of the game by at most `2ε < 2^-121`, where
-`ε = 4 (13/2^128 + 6/2^8704 + 8/2^512)` (`fixture_bound`, `fixture_four_epochs`,
-`fixture_slack_small`). The client, its schedule of delivery, the observed route, the
-identifier tokens and the absence of storage faults are fixed. The statement is about the Lean translation and the Lean
-byte functions, not about CPython or SQLite, and the bound compares two experiments; it is not
-the probability that a device or a key is compromised. The proofs are in `proofs/Fixture/`;
-[SOUNDNESS §3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client) states the result and its
-scope. [SOUNDNESS §3.29](SOUNDNESS.md#329-any-admissible-number-of-epochs-of-the-fixed-client) states it for a pair provisioned with
-any admissible session cap `n`, from 1 to about `4.4 · 10^17`: the client then runs `n`
-epochs, and the bound is `2ε_n < n · 2^-123` with `ε_n = n (13/2^128 + 6/2^8704 + 8/2^512)`
-(`fixtureN_all`, `fixtureN_link`, `fixtureN_bound`, `epoch_slack_small`; proofs in
-`proofs/Fixture/N*.lean`).
+Now give the devices two routes. The sender picks a fresh random block and a random mask of the same length. It sends the mask over one route and the block XORed with the mask over the other. The receiver XORs the two messages to recover the block. [Either message alone tells a passive listener nothing about the block](proofs/Multipath.lean).
 
-These results are about the Lean translation of the controller. All 81 translated
-functions are dumped from their parsed Python bodies, and 80 of them (all but
-`Controller.release`) have a theorem against the translated program in a Lean model of the
-Python subset, some under a condition on the store or the arguments, `Controller.release` a composed
-one; both sides use the same hand-written leaves. The model has no exception
-types: its `except Exception` catches every exception. The call trees of provisioning,
-construction and all eleven commands are composed, and in every world that the controller
-reaches they agree with the translation with no condition on the world (`controller_*_reachable`;
-the theorems of `revoke`, `offer`, `release`, `rotate`, construction and provisioning hold from
-every world).
-`python_every_history` carries `every_history` (section 3.27 of SOUNDNESS) to this model, for a
-registry other than `None` and `1 ≤ label + sessions`. Over any list of these commands,
-`provision_pair` and the controller run on the model return the Python values of the shown part
-of one history of the specification, and the files represent its state. That list has no
-`release`, `offer` or `rotate`, and no `settle` whose position has no Python value.
-`Python.Joined` covers all eleven commands: closing ends the process without a call, every
-other command is one call of its entry in the program (the dumped trees, five of them behind the
-hand-written wrapper of `_guard`). `Joined.all_histories` (whole histories) and
-`Joined.experiment_eq` (the interactive experiment) assume a registry other than `None` and
-`1 ≤ label + sessions`; `Joined.pointwise` and `Joined.bound`, for the fixed client of `n` epochs,
-assume such a registry and an admissible `n`.
-A `settle` position with no Python value is represented there by the placeholder of another
-value. Correspondence with CPython, the concrete effects of the leaves
-and the hand-written renderings of `_guard` and of one test of `witness` remain trusted in these
-theorems; section
-3.31 of SOUNDNESS lists every trusted part. The proofs are
-in `proofs/Python/`, and
-[SOUNDNESS §3.30](SOUNDNESS.md#330-the-python-controller-against-its-translation-the-call-tree-of-controllerstart)
-and [§3.31](SOUNDNESS.md#331-the-python-controller-over-whole-histories) state the results, their
-trusted base and what they do not cover.
+[That idea is decades old](docs/RELATED_WORK.md). What happens when a reply arrives late, a device restarts, or the two devices need to set aside part of what they've just agreed on for the next session? That's where most of the work in this repository begins.
 
-One result about the executable reference receiver concerns a full reserve of eight
-root sendings (`Octet.pilot3_eight`). Assume one secret uniform hash key and eight independent
-uniform 64-bit root masks, values and an order of sendings fixed before the draw, and a strategy
-that adapts at seven points to every earlier root report, refusal reasons and accepted material
-included. Then the probability that some root accepts anything before its tag is released, or
-anything other than Alice's exact result, is at most `2^-61`. This holds for `IC-PILOT-3` at
-every fixed check limit and in both counting modes, against a computationally unbounded
-adversary. It says nothing about child rounds, secrecy, availability or whole sessions.
+## From the proof to the program
 
-For a two-route evaluation with 128-bit fields, see [IC Core](pilot/CORE.md). The
-[online source game](SOUNDNESS.md#321-sequential-renewal-delayed-confirmations-and-online-key-material)
-allows later steps to depend on accepted material. It has stricter scheduling assumptions
-than the root-stream result above. The batch interface runs on disposable local stores.
+Our first proof for the controller used a translation of the Python code into Lean. We wanted to know whether the same bound would hold for the instructions Python actually produced.
+
+We captured the code objects that CPython 3.13.14 generated for 81 functions and a wrapper. Then we wrote a machine in Lean to run them.
+
+For one client, we proved that the bound carries over. The client follows a fixed schedule, messages arrive unchanged and on time, and storage never fails. Each epoch is one session. The observer records traffic on the first of two routes, the replies and the public documents used to switch sessions.
+
+Pick any yes/no test of that record. Over `n` epochs, the probability of a yes differs by less than `n · 2^-123` between the real and ideal experiments. The proof covers every positive `n` with `21n + 2 < 2^63`. [SOUNDNESS §3.32](SOUNDNESS.md#332-the-captured-bytecode-over-whole-histories) explains the experiments and the separate results for crashes and disk failures.
+
+## Before you rely on this
+
+At least one route must stay out of sight on every attempt. Nothing in the software can check that for your network. The devices also need fresh, independent, uniform randomness that the observer cannot see.
+
+The bound above is about the observer's record. The keys handed to the application are not in that record, and the number is not the chance that a key gets stolen.
+
+We trust that our Lean machine does what CPython does. We also trust our descriptions of SQLite, the file system, the hash functions and 36 helper functions of our own. The full check runs about 2,200 commands on both sides and compares the results, half of them in scripts with injected disk failures and killed processes. That is testing, and it can miss things. [The account of the bytecode](docs/BYTECODE_ACCOUNT.md) goes through every item.
+
+Nobody outside the project has audited any of it. The license covers evaluation only. Use throwaway data.
+
+## Try it
+
+With Python 3.8 or later, you can try the three-route demo. It sends a file between two local processes using TCP, UDP and a shared folder. The proof above uses a different, two-route setup.
+
+```sh
+python -B pilot/link.py run --file pilot/vectors.json --out received
+```
+
+The copy ends up in `received/record-000000.bin`. Everything runs on your machine, so this shows the mechanics and not the secrecy.
+
+Our last full check took 86 minutes and used a few more tools. [Reproducing the checks](#reproducing-the-checks) lists them.
+
+## Where to go from here
+
+* [SOUNDNESS.md](SOUNDNESS.md) describes the model, the assumptions and what is not proved. Read it before quoting any number from this page.
+* [Result at a glance](#result-at-a-glance) is the table of theorems and bounds.
+* [pilot/CONTROLLER.md](pilot/CONTROLLER.md) shows how to use the controller, [pilot/CORE.md](pilot/CORE.md) covers the two-route batch interface under it, and [pilot/SPEC.md](pilot/SPEC.md) has the wire format.
+* [docs/RELATED_WORK.md](docs/RELATED_WORK.md) says who did which part before us.
 
 ## Result at a glance
 
@@ -234,6 +185,105 @@ explicit game, and whether an explicit game exists for the comparison with value
 tickets is open. Timing, frame sizes, availability, keys at rest, side channels and the
 behaviour of the devices after a stopping event are outside the model. The bounds are sums and
 are not claimed to be tight. [SOUNDNESS.md](SOUNDNESS.md), section 5, has the full list.
+
+## The results in detail
+
+Machine-checked proofs, in Lean 4, about a protocol by which two devices agree on one-time keys
+over several routes and use them to send data, with information-theoretic bounds that hold against
+a computationally unbounded adversary under the assumptions of the model: the devices share a
+preloaded secret; their secret randomness is uniform, independent and unknown to the adversary; in
+every attempt at least one of the `m + 1` routes is not observed; and the adversary is limited to
+the moves and budgets of the game
+([threat model](#threat-model-and-assumptions)). The repository contains the Lean development (679
+modules and an axiom audit, Lean 4.36.0, no Mathlib), a byte-level specification of the wire
+profiles, a reference bench in Python with a second implementation in JavaScript, and test vectors
+generated from the Lean definitions. All bounds are stated as exact inequalities between counts
+over finite lists of equiprobable outcomes; they refer to the model described in
+[SOUNDNESS.md](SOUNDNESS.md), not to the code of the bench.
+
+The bytecode result runs the captured code of the shipped controller. `scripts/bytecode_dump.py` writes
+the code objects of CPython 3.13.14 for the 81 functions of the managed profile 6, and for the
+wrapper of `_guard`, as Lean data, and a machine in Lean executes them (`proofs/PyBC/`,
+`proofs/BCRun/`). For every list of commands, with failures of disk operations and lost processes,
+every command returns what the translated controller returns for the same commands and random
+bytes and some decisions about failures, or raises with it, or loses its process with it, and the
+files agree (`BCRun.Final.history_sim`, `history_ends`). What was shown is a history of the
+specification (`all_histories`). Without failures, and under conditions on the sizes of numbers
+and byte strings, both show the same results and end with related stores (`history_counted`; one
+decision about a change count is fixed there for some `settle` commands). For the fixed client of
+`n` epochs described below the conditions are proved, and the bound given there holds for the run
+of the bytecode (`bound`). No theorem has the correctness of the machine or of a function as a
+hypothesis. Trusted, and tested beside CPython only: that the machine executes an instruction as
+the interpreter does; what each primitive does, which includes SQLite, the file system, the hash
+functions and 36 helper functions of the package; and the dispatcher that makes the Python calls.
+The theorems do not compare the class of an exception.
+[SOUNDNESS §3.32](SOUNDNESS.md#332-the-captured-bytecode-over-whole-histories) and
+[the account of every function and primitive](docs/BYTECODE_ACCOUNT.md) give the scope.
+
+An earlier result joins the shipped controller and the games for one fixed client. The
+controller of the registered managed profile 6, translated statement by statement into Lean
+(`proofs/HostSource.lean`), is run over four epochs by a fixed sequence of 92 commands from a
+uniform 2272-byte seed and uniform random words. On every seed and tape the run finishes and
+agrees with the real side of the game `byteMachine` on every test of what an observer of one
+route sees: that route's frames, the answers and the published documents (`fixture_link`). For
+every such test, the probability that it accepts the run differs from the probability for the
+ideal side of the game by at most `2ε < 2^-121`, where
+`ε = 4 (13/2^128 + 6/2^8704 + 8/2^512)` (`fixture_bound`, `fixture_four_epochs`,
+`fixture_slack_small`). The client, its schedule of delivery, the observed route, the
+identifier tokens and the absence of storage faults are fixed. The statement is about the Lean translation and the Lean
+byte functions, not about CPython or SQLite, and the bound compares two experiments; it is not
+the probability that a device or a key is compromised. The proofs are in `proofs/Fixture/`;
+[SOUNDNESS §3.28](SOUNDNESS.md#328-four-epochs-of-the-fixed-client) states the result and its
+scope. [SOUNDNESS §3.29](SOUNDNESS.md#329-any-admissible-number-of-epochs-of-the-fixed-client) states it for a pair provisioned with
+any admissible session cap `n`, from 1 to about `4.4 · 10^17`: the client then runs `n`
+epochs, and the bound is `2ε_n < n · 2^-123` with `ε_n = n (13/2^128 + 6/2^8704 + 8/2^512)`
+(`fixtureN_all`, `fixtureN_link`, `fixtureN_bound`, `epoch_slack_small`; proofs in
+`proofs/Fixture/N*.lean`).
+
+These results are about the Lean translation of the controller. All 81 translated
+functions are dumped from their parsed Python bodies, and 80 of them (all but
+`Controller.release`) have a theorem against the translated program in a Lean model of the
+Python subset, some under a condition on the store or the arguments, `Controller.release` a composed
+one; both sides use the same hand-written leaves. The model has no exception
+types: its `except Exception` catches every exception. The call trees of provisioning,
+construction and all eleven commands are composed, and in every world that the controller
+reaches they agree with the translation with no condition on the world (`controller_*_reachable`;
+the theorems of `revoke`, `offer`, `release`, `rotate`, construction and provisioning hold from
+every world).
+`python_every_history` carries `every_history` (section 3.27 of SOUNDNESS) to this model, for a
+registry other than `None` and `1 ≤ label + sessions`. Over any list of these commands,
+`provision_pair` and the controller run on the model return the Python values of the shown part
+of one history of the specification, and the files represent its state. That list has no
+`release`, `offer` or `rotate`, and no `settle` whose position has no Python value.
+`Python.Joined` covers all eleven commands: closing ends the process without a call, every
+other command is one call of its entry in the program (the dumped trees, five of them behind the
+hand-written wrapper of `_guard`). `Joined.all_histories` (whole histories) and
+`Joined.experiment_eq` (the interactive experiment) assume a registry other than `None` and
+`1 ≤ label + sessions`; `Joined.pointwise` and `Joined.bound`, for the fixed client of `n` epochs,
+assume such a registry and an admissible `n`.
+A `settle` position with no Python value is represented there by the placeholder of another
+value. Correspondence with CPython, the concrete effects of the leaves
+and the hand-written renderings of `_guard` and of one test of `witness` remain trusted in these
+theorems; section
+3.31 of SOUNDNESS lists every trusted part. The proofs are
+in `proofs/Python/`, and
+[SOUNDNESS §3.30](SOUNDNESS.md#330-the-python-controller-against-its-translation-the-call-tree-of-controllerstart)
+and [§3.31](SOUNDNESS.md#331-the-python-controller-over-whole-histories) state the results, their
+trusted base and what they do not cover.
+
+One result about the executable reference receiver concerns a full reserve of eight
+root sendings (`Octet.pilot3_eight`). Assume one secret uniform hash key and eight independent
+uniform 64-bit root masks, values and an order of sendings fixed before the draw, and a strategy
+that adapts at seven points to every earlier root report, refusal reasons and accepted material
+included. Then the probability that some root accepts anything before its tag is released, or
+anything other than Alice's exact result, is at most `2^-61`. This holds for `IC-PILOT-3` at
+every fixed check limit and in both counting modes, against a computationally unbounded
+adversary. It says nothing about child rounds, secrecy, availability or whole sessions.
+
+For a two-route evaluation with 128-bit fields, see [IC Core](pilot/CORE.md). The
+[online source game](SOUNDNESS.md#321-sequential-renewal-delayed-confirmations-and-online-key-material)
+allows later steps to depend on accepted material. It has stricter scheduling assumptions
+than the root-stream result above. The batch interface runs on disposable local stores.
 
 ## Repository layout
 
